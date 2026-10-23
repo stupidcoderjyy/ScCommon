@@ -34,3 +34,14 @@ add_subdirectory(src)
 add_subdirectory(benchmark)
 add_subdirectory(test)
 add_subdirectory(obsidian)
+
+#
+# 用于性能分析的目标
+#
+set(TARGET main)
+
+add_executable(${TARGET} main.cpp)
+
+target_link_libraries(${TARGET} PRIVATE
+    sc::json
+)

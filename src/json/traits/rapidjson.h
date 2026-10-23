@@ -12,6 +12,7 @@
 #include <rapidjson/writer.h>
 
 #include <cstddef>
+#include <cstring>
 #include <iterator>
 #include <limits>
 #include <stdexcept>
@@ -197,11 +198,16 @@ struct JsonAccessTraits<rapidjson::Value> {
     if (!json.IsObject()) {
       return nullptr;
     }
-    // StringRef 构造出「常量字符串」视图，不拷贝、不分配
-    const Json name(rapidjson::StringRef(
-        key.data(), static_cast<rapidjson::SizeType>(key.size())));
-    const auto it = json.FindMember(name);
-    return it == json.MemberEnd() ? nullptr : &it->value;
+    const auto end = json.MemberEnd();
+    for (auto it = json.MemberBegin(); it != end; ++it) {
+      if (const auto len = it->name.GetStringLength();
+          len == key.size() &&
+          (len == 0 ||
+           std::memcmp(it->name.GetString(), key.data(), len) == 0)) {
+        return &it->value;
+      }
+    }
+    return nullptr;
   }
   static std::size_t GetArraySize(const Json& json) { return json.Size(); }
   static const Json& GetArrayElement(const Json& json, std::size_t index) {
