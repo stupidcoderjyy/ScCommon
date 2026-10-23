@@ -5,6 +5,7 @@
 #ifndef SCCOMMON_JSON_ACCESS_MIXIN_H
 #define SCCOMMON_JSON_ACCESS_MIXIN_H
 
+#include <array>
 #include <cstddef>
 #include <format>
 #include <string>
@@ -283,13 +284,24 @@ class JsonAccessMixin {
 
   template <AccessPolicy Policy, typename T, std::size_t... I>
   void LoadFields(const Json& node, T& out, std::index_sequence<I...>) {
-    (LoadField<Policy, I>(node, out), ...);
+    std::array<const Json*, sizeof...(I)> children{};
+    if (JsonTraits<Json>::IsObject(node)) {
+      for (auto it = JsonTraits<Json>::MemberBegin(node);
+           it != JsonTraits<Json>::MemberEnd(node); ++it) {
+        const auto member = *it;
+        ((member.first == reflect::FieldName<I, T>() &&
+                  children[I] == nullptr
+              ? static_cast<void>(children[I] = member.second)
+              : void()),
+         ...);
+      }
+    }
+    (LoadField<Policy, I>(children[I], out), ...);
   }
 
   template <AccessPolicy Policy, std::size_t I, typename T>
-  void LoadField(const Json& node, T& out) {
+  void LoadField(const Json* child, T& out) {
     constexpr auto name = reflect::FieldName<I, T>();
-    const Json* child = JsonTraits<Json>::TryGetChild(node, name);
     if (!child) {
       if constexpr (std::is_same_v<Policy, Required>) {
         self().error_handler().OnPathResolveError(name);
