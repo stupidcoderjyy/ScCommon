@@ -95,6 +95,10 @@ struct JsonWriteTraits {
   static bool Move(JsonOwnerStorage<Json>& owner, Json&& src,
                    Json& dst) noexcept;
 
+  static void EmptyArray(JsonOwnerStorage<Json>& owner, Json& node) noexcept;
+
+  static void EmptyObject(JsonOwnerStorage<Json>& owner, Json& node) noexcept;
+
   static Json* AddInt(JsonOwnerStorage<Json>& owner, const Json& parent,
                       std::string_view name, int value) noexcept;
 

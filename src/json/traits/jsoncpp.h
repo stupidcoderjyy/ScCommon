@@ -224,6 +224,16 @@ struct JsonWriteTraits<Json::Value> {
     }
   }
 
+  static void EmptyArray(JsonOwnerStorage<::Json::Value>&,
+                         ::Json::Value& node) noexcept {
+    node = ::Json::Value(::Json::arrayValue);
+  }
+
+  static void EmptyObject(JsonOwnerStorage<::Json::Value>&,
+                          ::Json::Value& node) noexcept {
+    node = ::Json::Value(::Json::objectValue);
+  }
+
   static ::Json::Value* AddInt(JsonOwnerStorage<::Json::Value>&,
                                const ::Json::Value& parent,
                                std::string_view name, int value) noexcept {

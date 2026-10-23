@@ -17,6 +17,7 @@
 
 #include "json/json_view.h"
 #include "json/json_writer.h"
+#include "json/json_array_writer.h"
 #include "json/view/json_array_view.h"
 #include "json/view/json_object_view.h"
 
@@ -46,6 +47,14 @@ using namespace sc::json;
 #define SC_BENCH_NATIVE_ADD_NESTED_INT(doc, parent, key, v) \
   ((doc)[parent][key] = (v))
 #define SC_BENCH_NATIVE_ALLOC(doc)
+#define SC_BENCH_ARRAY_RESET(doc, key) ((doc)[key] = SC_BENCH_TYPE::array())
+#define SC_BENCH_ARRAY_APPEND_ITEM(doc, key, id, res)      \
+  do {                                                     \
+    SC_BENCH_TYPE item;                                    \
+    item["op_cond_id"] = (id);                             \
+    item["res"] = (res);                                   \
+    (doc)[key].push_back(std::move(item));                 \
+  } while (false)
 #elif defined(SC_BENCH_FLAVOR_JSONCPP)
 #define SC_BENCH_NATIVE_GET_INT(node) ((node).asInt())
 #define SC_BENCH_NATIVE_GET_UINT(node) ((node).asUInt())
@@ -63,6 +72,15 @@ using namespace sc::json;
 #define SC_BENCH_NATIVE_ADD_NESTED_INT(doc, parent, key, v) \
   ((doc)[parent][key] = (v))
 #define SC_BENCH_NATIVE_ALLOC(doc)
+#define SC_BENCH_ARRAY_RESET(doc, key) \
+  ((doc)[key] = SC_BENCH_TYPE(::Json::arrayValue))
+#define SC_BENCH_ARRAY_APPEND_ITEM(doc, key, id, res) \
+  do {                                                \
+    SC_BENCH_TYPE item(::Json::objectValue);          \
+    item["op_cond_id"] = (id);                        \
+    item["res"] = (res);                              \
+    (doc)[key].append(item);                          \
+  } while (false)
 #else
 #define SC_BENCH_NATIVE_GET_INT(node) ((node).GetInt())
 #define SC_BENCH_NATIVE_GET_UINT(node) ((node).GetUint())
@@ -106,6 +124,14 @@ using namespace sc::json;
       (doc)[parent].AddMember((key), (v),                   \
                               SC_BENCH_NATIVE_ALLOC(doc));  \
     }                                                       \
+  } while (false)
+#define SC_BENCH_ARRAY_RESET(doc, key) ((doc)[key].SetArray())
+#define SC_BENCH_ARRAY_APPEND_ITEM(doc, key, id, res)              \
+  do {                                                             \
+    SC_BENCH_TYPE item(rapidjson::kObjectType);                    \
+    item.AddMember("op_cond_id", (id), SC_BENCH_NATIVE_ALLOC(doc)); \
+    item.AddMember("res", (res), SC_BENCH_NATIVE_ALLOC(doc));       \
+    (doc)[key].PushBack(item, SC_BENCH_NATIVE_ALLOC(doc));          \
   } while (false)
 #endif
 
@@ -339,3 +365,39 @@ static void SC_BENCH_NAME(AccessStructNative)(benchmark::State& state) {
 
 SC_BENCH_REGISTER(SC_BENCH_NAME(AccessStructOurs));
 SC_BENCH_REGISTER(SC_BENCH_NAME(AccessStructNative));
+
+// ---------------- 8. 写：数组写入器 ----------------
+
+static void SC_BENCH_NAME(WriteArrayOurs)(benchmark::State& state) {
+  JsonOwner<SC_BENCH_TYPE> owner(std::string_view("{}"));
+  JsonWriter<SC_BENCH_TYPE> writer(owner);
+  const std::vector<std::pair<int, double>> results = {
+      {1, 1.5}, {2, 2.5}, {3, 3.5}, {4, 4.5},
+      {5, 5.5}, {6, 6.5}, {7, 7.5}, {8, 8.5}};
+  for (auto _ : state) {
+    auto arr_writer = writer.ArrayWriter("results"_p);
+    for (const auto& [op_cond_id, res] : results) {
+      auto w = arr_writer++;
+      w["op_cond_id"_p] = op_cond_id;
+      w["res"_p] = res;
+    }
+    benchmark::DoNotOptimize(owner.json());
+  }
+}
+
+static void SC_BENCH_NAME(WriteArrayNative)(benchmark::State& state) {
+  SC_BENCH_TYPE json = SC_BENCH_MAKE_JSON();
+  const std::vector<std::pair<int, double>> results = {
+      {1, 1.5}, {2, 2.5}, {3, 3.5}, {4, 4.5},
+      {5, 5.5}, {6, 6.5}, {7, 7.5}, {8, 8.5}};
+  for (auto _ : state) {
+    SC_BENCH_ARRAY_RESET(json, "results");
+    for (const auto& [op_cond_id, res] : results) {
+      SC_BENCH_ARRAY_APPEND_ITEM(json, "results", op_cond_id, res);
+    }
+    benchmark::DoNotOptimize(json);
+  }
+}
+
+SC_BENCH_REGISTER(SC_BENCH_NAME(WriteArrayOurs));
+SC_BENCH_REGISTER(SC_BENCH_NAME(WriteArrayNative));

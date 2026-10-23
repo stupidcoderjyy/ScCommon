@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "../json_traits.h"
+#include "../json_path.h"
 
 namespace sc::json::detail {
 

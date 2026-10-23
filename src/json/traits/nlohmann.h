@@ -287,6 +287,14 @@ struct JsonWriteTraits<nlohmann::json> {
     }
   }
 
+  static void EmptyArray(JsonOwnerStorage<Json>&, Json& node) noexcept {
+    node = Json::array();
+  }
+
+  static void EmptyObject(JsonOwnerStorage<Json>&, Json& node) noexcept {
+    node = Json::object();
+  }
+
   static Json* AddInt(JsonOwnerStorage<Json>&, const Json& parent,
                       std::string_view name, int value) noexcept {
     return SetAt(parent, name, value);

@@ -10,6 +10,12 @@
 
 namespace sc::json {
 
+template <typename Json, JsonErrorHandler E>
+class JsonArrayWriter;
+
+template <typename Json, JsonErrorHandler E>
+class JsonSubWriter;
+
 template <typename Json, JsonErrorHandler E = DefaultJsonErrorHandler>
 class JsonWriter : public JsonWriteMixin<JsonWriter<Json, E>, Json> {
  public:
@@ -28,6 +34,12 @@ class JsonWriter : public JsonWriteMixin<JsonWriter<Json, E>, Json> {
 
   [[nodiscard]] OwnerType* owner() noexcept { return owner_; }
   [[nodiscard]] E& error_handler() const noexcept { return *handler_; }
+
+  template <AccessPolicy Policy = Optional, std::size_t N>
+  JsonArrayWriter<Json, E> ArrayWriter(const Parts<N>& path);
+
+  template <AccessPolicy Policy = Optional, std::size_t N>
+  JsonSubWriter<Json, E> SubWriter(const Parts<N>& path);
 
  private:
   OwnerType* owner_;

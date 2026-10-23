@@ -308,6 +308,14 @@ struct JsonWriteTraits<rapidjson::Value> {
     return Copy(owner, src, dst);
   }
 
+  static void EmptyArray(JsonOwnerStorage<Json>&, Json& node) noexcept {
+    node.SetArray();
+  }
+
+  static void EmptyObject(JsonOwnerStorage<Json>&, Json& node) noexcept {
+    node.SetObject();
+  }
+
   static Json* AddInt(JsonOwnerStorage<Json>& owner, const Json& parent,
                       std::string_view name, int value) noexcept {
     return AddValue(owner, parent, name,

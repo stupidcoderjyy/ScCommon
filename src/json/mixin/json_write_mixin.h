@@ -109,15 +109,15 @@ class JsonWriteMixin {
   template <AccessPolicy Policy, bool kCreate, std::size_t N>
   Json* Parent(const Parts<N>& path) {
     auto* owner = self().owner();
-    if (!owner) return nullptr;
+    auto* root = const_cast<Json*>(self().node());
+    if (!owner || !root) return nullptr;
     if constexpr (N == 1) {
-      return &owner->json();
+      return root;
     } else {
       using Handler = std::remove_reference_t<decltype(self().error_handler())>;
       return detail::ResolveFixedWithPolicy<Json, N - 1, Policy, Handler,
                                             kCreate>(
-          &owner->json(), path.template Sub<0, N - 1>(), self().error_handler(),
-          owner);
+          root, path.template Sub<0, N - 1>(), self().error_handler(), owner);
     }
   }
 
@@ -242,10 +242,11 @@ class JsonWriteMixin {
   template <AccessPolicy Policy, typename T>
   void WriteSelf(T&& value) {
     OwnerType* owner = self().owner();
-    if (!owner) {
+    Json* base = const_cast<Json*>(self().node());
+    if (!owner || !base) {
       return;
     }
-    Json& root = owner->json();
+    Json& root = *base;
     using U = std::remove_cvref_t<T>;
     if constexpr (std::is_base_of_v<OwnerType, U>) {
       if (!Transfer(*owner, root, std::forward<T>(value))) {
