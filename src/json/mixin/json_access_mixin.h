@@ -20,6 +20,26 @@
 
 namespace sc::json {
 
+namespace detail {
+
+template <typename, typename = void>
+struct IsList : std::false_type {};
+
+template <typename T>
+struct IsList<
+    T, std::void_t<typename T::value_type,
+                   decltype(std::declval<T&>().resize(std::size_t{})),
+                   decltype(std::declval<T&>()[std::size_t{}])>>
+    : std::bool_constant<
+          is_sequence_v<T> &&
+          std::is_same_v<decltype(std::declval<T&>()[std::size_t{}]),
+                         typename T::value_type&>> {};
+
+template <typename T>
+inline constexpr bool is_list_v = IsList<T>::value;
+
+}  // namespace detail
+
 template <typename T>
 inline constexpr bool is_large_object_v =
     reflect::reflectable_v<T> || detail::is_sequence_v<T> ||
@@ -187,19 +207,31 @@ class JsonAccessMixin {
     if (array == nullptr) {
       return;
     }
-    if constexpr (requires { arr.reserve(std::size_t{}); }) {
-      arr.reserve(range.size());
-    }
     const std::size_t size = range.size();
-    for (std::size_t i = 0; i < size; ++i) {
-      const Json& element = JsonTraits<Json>::GetArrayElement(*array, i);
-      T value{};
-      if (!Ext::Extract(element, value)) {
-        auto path_s = std::format("{}[{}]", detail::PathString(path), i);
-        self().error_handler().OnTypeMismatch(path_s);
-        return;
+    if constexpr (detail::is_list_v<Container>) {
+      arr.resize(size);
+      for (std::size_t i = 0; i < size; ++i) {
+        if (!Ext::Extract(JsonTraits<Json>::GetArrayElement(*array, i), arr[i])) {
+          arr.resize(i);
+          auto path_s = std::format("{}[{}]", detail::PathString(path), i);
+          self().error_handler().OnTypeMismatch(path_s);
+          return;
+        }
       }
-      arr.push_back(std::move(value));
+    } else {
+      if constexpr (requires { arr.reserve(std::size_t{}); }) {
+        arr.reserve(size);
+      }
+      for (std::size_t i = 0; i < size; ++i) {
+        const Json& element = JsonTraits<Json>::GetArrayElement(*array, i);
+        T value{};
+        if (!Ext::Extract(element, value)) {
+          auto path_s = std::format("{}[{}]", detail::PathString(path), i);
+          self().error_handler().OnTypeMismatch(path_s);
+          return;
+        }
+        arr.push_back(std::move(value));
+      }
     }
   }
 
@@ -248,17 +280,28 @@ class JsonAccessMixin {
       }
       const std::size_t size = JsonTraits<Json>::GetArraySize(node);
       out.clear();
-      if constexpr (requires { out.reserve(std::size_t{}); }) {
-        out.reserve(size);
-      }
-      for (std::size_t i = 0; i < size; ++i) {
-        using Element = T::value_type;
-        Element element{};
-        if (!LoadType<Policy>(JsonTraits<Json>::GetArrayElement(node, i),
-                              element)) {
-          return false;
+      using Element = T::value_type;
+      if constexpr (detail::is_list_v<T>) { //快速路径
+        out.resize(size);
+        for (std::size_t i = 0; i < size; ++i) {
+          if (!LoadType<Policy>(JsonTraits<Json>::GetArrayElement(node, i),
+                                out[i])) {
+            out.resize(i);
+            return false;
+          }
         }
-        out.push_back(std::move(element));
+      } else { //不支持is_list_v的列表回退路径
+        if constexpr (requires { out.reserve(std::size_t{}); }) {
+          out.reserve(size);
+        }
+        for (std::size_t i = 0; i < size; ++i) {
+          Element element{};
+          if (!LoadType<Policy>(JsonTraits<Json>::GetArrayElement(node, i),
+                                element)) {
+            return false;
+          }
+          out.push_back(std::move(element));
+        }
       }
       return true;
     } else if constexpr (detail::is_map_v<T>) {
