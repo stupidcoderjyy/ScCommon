@@ -10,8 +10,8 @@
 #include <string>
 #include <string_view>
 
-#include "../json_traits.h"
 #include "../json_path.h"
+#include "../json_traits.h"
 
 namespace sc::json::detail {
 
@@ -98,9 +98,7 @@ Json* ResolveFixedWithPolicy(const Json* cur, const Parts<N>& path, E& handler,
   constexpr auto create = kCreateOnMissing;
   Json* node = const_cast<Json*>(cur);
   [&]<std::size_t... I>(std::index_sequence<I...>) {
-    ((node = const_cast<Json*>(
-          Step<Json, create>(node, path[I], owner))),
-     ...);
+    ((node = const_cast<Json*>(Step<Json, create>(node, path[I], owner))), ...);
   }(std::make_index_sequence<N>{});
   if (node) {
     return node;

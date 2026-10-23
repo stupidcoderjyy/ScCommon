@@ -102,8 +102,10 @@ struct Extractor {
   }
 };
 
+namespace detail {
+
 template <typename T>
-constexpr bool is_string_literal_v =
+inline constexpr bool is_string_literal_v =
     std::is_same_v<std::remove_cvref_t<T>, std::string_view> ||
     (std::is_pointer_v<std::decay_t<T>> &&
      std::is_same_v<std::remove_cv_t<std::remove_pointer_t<std::decay_t<T>>>,
@@ -111,23 +113,38 @@ constexpr bool is_string_literal_v =
     (std::is_array_v<T> &&
      std::is_same_v<std::remove_cv_t<std::remove_extent_t<T>>, char>);
 
+template <typename T>
+inline constexpr auto is_int64_v =
+    std::is_integral_v<T> && sizeof(T) == sizeof(std::int64_t) &&
+    std::is_signed_v<T>;
+
+template <typename T>
+inline constexpr auto is_uint64_v =
+    std::is_integral_v<T> && sizeof(T) == sizeof(std::uint64_t) &&
+    std::is_unsigned_v<T>;
+
+}
+
 template <typename Json, typename T>
 struct Injector {
   static bool Inject(JsonOwnerStorage<Json>& owner, const Json& parent,
                      std::string_view name, const T& val) {
+    using ValueType = std::remove_cv_t<T>;
     if constexpr (std::is_same_v<T, int>) {
       return JsonTraits<Json>::AddInt(owner, parent, name, val);
     } else if constexpr (std::is_same_v<T, unsigned int>) {
       return JsonTraits<Json>::AddUint(owner, parent, name, val);
-    } else if constexpr (std::is_same_v<T, std::int64_t>) {
-      return JsonTraits<Json>::AddInt64(owner, parent, name, val);
-    } else if constexpr (std::is_same_v<T, std::uint64_t>) {
-      return JsonTraits<Json>::AddUint64(owner, parent, name, val);
+    } else if constexpr (detail::is_int64_v<ValueType>) {
+      return JsonTraits<Json>::AddInt64(owner, parent, name,
+                                        static_cast<std::int64_t>(val));
+    } else if constexpr (detail::is_uint64_v<ValueType>) {
+      return JsonTraits<Json>::AddUint64(owner, parent, name,
+                                         static_cast<std::uint64_t>(val));
     } else if constexpr (std::is_same_v<T, double>) {
       return JsonTraits<Json>::AddDouble(owner, parent, name, val);
     } else if constexpr (std::is_same_v<T, std::string>) {
       return JsonTraits<Json>::AddString(owner, parent, name, val);
-    } else if constexpr (is_string_literal_v<T>) {
+    } else if constexpr (detail::is_string_literal_v<T>) {
       return JsonTraits<Json>::AddString(owner, parent, name,
                                          std::string_view(val));
     } else if constexpr (std::is_same_v<T, bool>) {

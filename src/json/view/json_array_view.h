@@ -5,6 +5,10 @@
 #ifndef SCCOMMON_JSON_ARRAY_VIEW_H
 #define SCCOMMON_JSON_ARRAY_VIEW_H
 
+#include <concepts>
+#include <memory>
+#include <type_traits>
+
 #include "../json_view.h"
 #include "../util/json_detail.h"
 #include "../util/json_error.h"
@@ -15,9 +19,16 @@ template <typename Json, JsonErrorHandler E = DefaultJsonErrorHandler>
 class JsonArrayView {
  public:
   JsonArrayView() noexcept = default;
-  explicit JsonArrayView(const Json& array,
+  JsonArrayView(const JsonArrayView&) noexcept = default;
+  JsonArrayView(JsonArrayView&&) noexcept = default;
+  JsonArrayView& operator=(const JsonArrayView&) noexcept = default;
+  JsonArrayView& operator=(JsonArrayView&&) noexcept = default;
+
+  template <typename U = Json>
+    requires std::same_as<std::remove_cvref_t<U>, Json>
+  explicit JsonArrayView(const U& array,
                          E& handler = GetDefaultErrorHandler<E>()) noexcept
-      : array_(&array),
+      : array_(std::addressof(array)),
         size_(JsonTraits<Json>::GetArraySize(array)),
         handler_(&handler) {}
 
@@ -116,9 +127,8 @@ JsonArrayView<Json, E> JsonView<Json, E>::ViewArray(
   if (!valid()) {
     return {};
   }
-  const Json* node =
-      detail::ResolveFixedWithPolicy<Json, N, Policy>(json_, path,
-                                                      error_handler());
+  const Json* node = detail::ResolveFixedWithPolicy<Json, N, Policy>(
+      json_, path, error_handler());
   if (!node) {
     return {};
   }

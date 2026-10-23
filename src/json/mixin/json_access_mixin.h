@@ -20,9 +20,9 @@
 namespace sc::json {
 
 template <typename T>
-inline constexpr bool is_large_object_v = reflect::reflectable_v<T> ||
-                  detail::is_sequence_v<T> ||
-                  detail::is_map_v<T>;
+inline constexpr bool is_large_object_v =
+    reflect::reflectable_v<T> || detail::is_sequence_v<T> ||
+    detail::is_map_v<T>;
 
 template <typename Derived, typename Json>
 class JsonAccessMixin {
@@ -74,15 +74,29 @@ class JsonAccessMixin {
     Put<T, Required>(name, out, std::move(default_val));
   }
 
-  //TODO 继续优化访问性能
+  // TODO 继续优化访问性能
   /*
-  ①FieldInfo::Get 是函数指针，每字段一次间接调用；改成按 index_sequence 展开 GetFieldAt<I>(value) 可完全内
-  联。②Get 在 N==0 时可直接用 self().node()，省掉 JsonView 包装和一次 Resolve。剩余开销还有签名里的 T default_val =
+  ①FieldInfo::Get 是函数指针，每字段一次间接调用；改成按 index_sequence 展开
+  GetFieldAt<I>(value) 可完全内 联。②Get 在 N==0 时可直接用 self().node()，省掉
+  JsonView 包装和一次 Resolve。剩余开销还有签名里的 T default_val =
   {}
    */
   template <typename T, AccessPolicy Policy = Optional, std::size_t N>
   [[nodiscard]] T Get(const Parts<N>& path, T default_val = {}) {
-    if constexpr (is_large_object_v<T>) {
+    if constexpr (N == 0) {
+      const Json* node = self().node();
+      if (!node) return default_val;
+      bool ok = false;
+      if constexpr (is_large_object_v<T>) {
+        ok = LoadType<Policy>(*node, default_val);
+      } else {
+        ok = Extractor<Json, T>::Extract(*node, default_val);
+      }
+      if (!ok && std::is_same_v<Policy, Required>) {
+        self().error_handler().OnTypeMismatch(detail::PathString(path));
+      }
+      return default_val;
+    } else if constexpr (is_large_object_v<T>) {
       if (const auto view = self().template View<Policy>(path);
           view.valid() && !LoadType<Policy>(*view.node(), default_val)) {
         if constexpr (std::is_same_v<Policy, Required>) {
@@ -268,8 +282,7 @@ class JsonAccessMixin {
   }
 
   template <AccessPolicy Policy, typename T, std::size_t... I>
-  void LoadFields(const Json& node, T& out,
-                  std::index_sequence<I...>) {
+  void LoadFields(const Json& node, T& out, std::index_sequence<I...>) {
     (LoadField<Policy, I>(node, out), ...);
   }
 

@@ -6,8 +6,11 @@
 #define SCCOMMON_JSON_OBJECT_VIEW_H
 
 #include <cstddef>
+#include <concepts>
 #include <iterator>
+#include <memory>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "../json_view.h"
@@ -19,9 +22,16 @@ template <typename Json, JsonErrorHandler E = DefaultJsonErrorHandler>
 class JsonObjectView {
  public:
   JsonObjectView() noexcept = default;
-  explicit JsonObjectView(const Json& obj,
+  JsonObjectView(const JsonObjectView&) noexcept = default;
+  JsonObjectView(JsonObjectView&&) noexcept = default;
+  JsonObjectView& operator=(const JsonObjectView&) noexcept = default;
+  JsonObjectView& operator=(JsonObjectView&&) noexcept = default;
+
+  template <typename U = Json>
+    requires std::same_as<std::remove_cvref_t<U>, Json>
+  explicit JsonObjectView(const U& obj,
                           E& handler = GetDefaultErrorHandler<E>()) noexcept
-      : obj_(&obj), handler_(&handler) {}
+      : obj_(std::addressof(obj)), handler_(&handler) {}
 
   struct iterator {
     using difference_type = std::ptrdiff_t;
@@ -78,9 +88,8 @@ JsonObjectView<Json, E> JsonView<Json, E>::ViewObject(
   if (!valid()) {
     return JsonObjectView<Json, E>{};
   }
-  const Json* node =
-      detail::ResolveFixedWithPolicy<Json, N, Policy>(json_, path,
-                                                      error_handler());
+  const Json* node = detail::ResolveFixedWithPolicy<Json, N, Policy>(
+      json_, path, error_handler());
   if (!node) {
     return JsonObjectView<Json, E>{};
   }

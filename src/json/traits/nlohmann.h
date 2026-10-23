@@ -391,7 +391,7 @@ struct JsonParseTraits<nlohmann::json, E> {
       handler.OnJsonParseError(e.what());
       return false;
     }
-      return true;
+    return true;
   }
 
   static bool Parse(std::istream& is, nlohmann::json& out, E& handler) {
@@ -401,7 +401,7 @@ struct JsonParseTraits<nlohmann::json, E> {
       handler.OnJsonParseError(e.what());
       return false;
     }
-      return true;
+    return true;
   }
 };
 

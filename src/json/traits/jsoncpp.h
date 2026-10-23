@@ -344,7 +344,7 @@ struct JsonParseTraits<Json::Value, E> {
                        &errors)) {
       handler.OnJsonParseError("jsoncpp parse error: " + errors);
       return false;
-                       }
+    }
     out = std::move(parsed);
     return true;
   }

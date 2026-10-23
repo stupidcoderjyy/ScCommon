@@ -430,7 +430,7 @@ struct JsonParseTraits<rapidjson::Value, E> {
                                                                 text.size());
     if (out.HasParseError()) {
       handler.OnJsonParseError("rapidjson parse error at offset " +
-                           std::to_string(out.GetErrorOffset()));
+                               std::to_string(out.GetErrorOffset()));
       return false;
     }
     return true;
@@ -441,10 +441,10 @@ struct JsonParseTraits<rapidjson::Value, E> {
     out.ParseStream(wrapper);
     if (out.HasParseError()) {
       handler.OnJsonParseError("rapidjson parse error at offset " +
-                           std::to_string(out.GetErrorOffset()));
+                               std::to_string(out.GetErrorOffset()));
       return false;
     }
-      return true;
+    return true;
   }
 };
 

@@ -26,7 +26,9 @@ class JsonArrayWriter {
     if (!valid()) {
       return SubWriterType(writer_, nullptr);
     }
-    return SubWriterType(writer_, const_cast<Json*>(&JsonTraits<Json>::GetArrayElement(*json_, pos_)));
+    return SubWriterType(
+        writer_,
+        const_cast<Json*>(&JsonTraits<Json>::GetArrayElement(*json_, pos_)));
   }
 
   void Shift() {
