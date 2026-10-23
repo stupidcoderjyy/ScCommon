@@ -183,7 +183,7 @@ struct JsonAccessTraits<rapidjson::Value> {
     if (!json.IsString()) {
       return false;
     }
-    out = json.GetString();
+    out.assign(json.GetString(), json.GetStringLength());
     return true;
   }
   static bool GetBool(const Json& json, bool& out) {

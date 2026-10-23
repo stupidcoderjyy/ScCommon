@@ -36,12 +36,12 @@ int main(int argc, char** argv) {
       R"({"id":123456789,"name":"perf-target","active":true,)"
       R"("score":3.14159,"values":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],)"
       R"("nested":{"x":7,"y":8.5}})"));
-  JsonView<rapidjson::Value> view(owner);
+  JsonView view(owner);
 
   ParseTarget target;
   std::uint64_t checksum = 0;
   for (std::size_t i = 0; i < iterations; ++i) {
-    view.Put<ParseTarget, Required>(""_p, target);
+    view.PutF(""_p, target);
     checksum += static_cast<std::uint64_t>(target.id);
     checksum += target.values.size();
     checksum += static_cast<std::uint64_t>(target.nested.x);
