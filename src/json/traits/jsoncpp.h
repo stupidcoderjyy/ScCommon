@@ -325,30 +325,30 @@ struct JsonWriteTraits<Json::Value> {
 
 template <JsonErrorHandler E>
 struct JsonParseTraits<Json::Value, E> {
-  static void Parse(std::string_view text, ::Json::Value& out, E& handler) {
+  static bool Parse(std::string_view text, ::Json::Value& out, E& handler) {
     ::Json::CharReaderBuilder builder;
     std::unique_ptr<::Json::CharReader> reader(builder.newCharReader());
     ::Json::Value parsed;
     std::string errors;
     if (!reader->parse(text.data(), text.data() + text.size(), &parsed,
                        &errors)) {
-      std::runtime_error e("jsoncpp parse error: " + errors);
-      handler.OnJsonParseError(e.what());
-      throw std::move(e);
-    }
+      handler.OnJsonParseError("jsoncpp parse error: " + errors);
+      return false;
+                       }
     out = std::move(parsed);
+    return true;
   }
 
-  static void Parse(std::istream& is, ::Json::Value& out, E& handler) {
+  static bool Parse(std::istream& is, ::Json::Value& out, E& handler) {
     ::Json::Value parsed;
     std::string errors;
     if (::Json::CharReaderBuilder builder;
         !::Json::parseFromStream(builder, is, &parsed, &errors)) {
-      std::runtime_error e("jsoncpp parse error: " + errors);
-      handler.OnJsonParseError(e.what());
-      throw std::move(e);
+      handler.OnJsonParseError("jsoncpp parse error: " + errors);
+      return false;
     }
     out = std::move(parsed);
+    return true;
   }
 };
 

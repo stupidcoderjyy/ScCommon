@@ -17,13 +17,11 @@ struct JsonOwnerStorage {
       : json_(std::move(json)), valid_(true) {}
   template <JsonErrorHandler E>
   explicit JsonOwnerStorage(std::string_view text, E& handler) {
-    JsonParseTraits<Json, E>::Parse(text, json_, handler);
-    valid_ = true;
+    valid_ = JsonParseTraits<Json, E>::Parse(text, json_, handler);
   }
   template <JsonErrorHandler E>
   explicit JsonOwnerStorage(std::istream& is, E& handler) {
-    JsonParseTraits<Json, E>::Parse(is, json_, handler);
-    valid_ = true;
+    valid_ = JsonParseTraits<Json, E>::Parse(is, json_, handler);
   }
   JsonOwnerStorage(const JsonOwnerStorage&) noexcept = delete;
   JsonOwnerStorage& operator=(const JsonOwnerStorage&) noexcept = delete;

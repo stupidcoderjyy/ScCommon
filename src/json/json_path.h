@@ -26,7 +26,7 @@ consteval Parts<N> MakeParts(std::string_view s) {
 }
 
 template <FixedString S>
-consteval auto operator""_path() {
+consteval auto operator""_p() {
   constexpr std::string_view view = S.view();
   static_assert(
       !HasEmptySegment(view),

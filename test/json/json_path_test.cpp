@@ -29,14 +29,14 @@ std::vector<std::string> ToStrings(const Parts<N>& parts) {
 
 TEST(JsonPath, SpecExample) {
     // "a.b[2].c.d" -> {"a", "b", "[2]", "c", "d"}
-    constexpr auto path = "a.b[2].c.d"_path;
+    constexpr auto path = "a.b[2].c.d"_p;
     static_assert(path.Size() == 5);
     static_assert(std::is_same_v<std::remove_cvref_t<decltype(path)>, Parts<5>>);
     EXPECT_EQ((std::vector<std::string>{"a", "b", "[2]", "c", "d"}), ToStrings(path));
 }
 
 TEST(JsonPath, TokensAreAccessibleAtCompileTime) {
-    constexpr auto path = "a.b[2].c.d"_path;
+    constexpr auto path = "a.b[2].c.d"_p;
     static_assert(path[0] == "a");
     static_assert(path[1] == "b");
     static_assert(path[2] == "[2]");
@@ -46,58 +46,58 @@ TEST(JsonPath, TokensAreAccessibleAtCompileTime) {
 }
 
 TEST(JsonPath, NestedKeysOnly) {
-    constexpr auto path = "a.b.c"_path;
+    constexpr auto path = "a.b.c"_p;
     static_assert(path.Size() == 3);
     EXPECT_EQ((std::vector<std::string>{"a", "b", "c"}), ToStrings(path));
 }
 
 TEST(JsonPath, SingleKey) {
-    constexpr auto path = "model_source"_path;
+    constexpr auto path = "model_source"_p;
     static_assert(path.Size() == 1);
     EXPECT_EQ((std::vector<std::string>{"model_source"}), ToStrings(path));
 }
 
 TEST(JsonPath, RootArrayIndex) {
-    constexpr auto path = "[0].a"_path;
+    constexpr auto path = "[0].a"_p;
     static_assert(path.Size() == 2);
     static_assert(path[0] == "[0]");
     EXPECT_EQ((std::vector<std::string>{"[0]", "a"}), ToStrings(path));
 }
 
 TEST(JsonPath, NestedArrayIndex) {
-    constexpr auto path = "obj_list[1].id"_path;
+    constexpr auto path = "obj_list[1].id"_p;
     static_assert(path.Size() == 3);
     EXPECT_EQ((std::vector<std::string>{"obj_list", "[1]", "id"}), ToStrings(path));
 }
 
 TEST(JsonPath, ConsecutiveIndices) {
-    constexpr auto path = "a[0][1]"_path;
+    constexpr auto path = "a[0][1]"_p;
     static_assert(path.Size() == 3);
     EXPECT_EQ((std::vector<std::string>{"a", "[0]", "[1]"}), ToStrings(path));
 }
 
 TEST(JsonPath, EmptyPath) {
-    constexpr auto path = ""_path;
+    constexpr auto path = ""_p;
     static_assert(path.Size() == 0);
     EXPECT_TRUE(ToStrings(path).empty());
 }
 
 // 说明：以下写法均为编译期错误（由 static_assert 拦截），无法放进普通用例里，
 // 所以在本文件之外用编译失败检查覆盖：
-//   "a..b"_path、".a"_path、"a."_path   —— 空段
-//   "a[2"_path                          —— '[' 未闭合
-//   "a[]"_path                          —— 空下标
-//   "a[abc]"_path                       —— 下标非数字
+//   "a..b"_p、".a"_p、"a."_p   —— 空段
+//   "a[2"_p                          —— '[' 未闭合
+//   "a[]"_p                          —— 空下标
+//   "a[abc]"_p                       —— 下标非数字
 TEST(JsonPath, ClosingBracketIsPartOfKey) {
     // ']' 不在 '[' 之后时按普通 key 字符处理（与运行时解析一致）
-    constexpr auto path = "a]b"_path;
+    constexpr auto path = "a]b"_p;
     static_assert(path.Size() == 1);
     static_assert(path[0] == "a]b");
     EXPECT_EQ((std::vector<std::string>{"a]b"}), ToStrings(path));
 }
 
 TEST(JsonPath, IndexThenKey) {
-    constexpr auto path = "a[0].b"_path;
+    constexpr auto path = "a[0].b"_p;
     static_assert(path.Size() == 3);
     static_assert(path[0] == "a");
     static_assert(path[1] == "[0]");
@@ -106,7 +106,7 @@ TEST(JsonPath, IndexThenKey) {
 }
 
 TEST(JsonPath, IterationMatchesIndexing) {
-    constexpr auto path = "a.b[2].c.d"_path;
+    constexpr auto path = "a.b[2].c.d"_p;
     std::vector<std::string> tokens;
     for (auto it = path.Begin(); it != path.End(); ++it) {
         tokens.emplace_back(*it);
@@ -117,7 +117,7 @@ TEST(JsonPath, IterationMatchesIndexing) {
 TEST(JsonPath, TokensOutliveTheirScope) {
     std::vector<std::string> tokens;
     {
-        constexpr auto path = "a.b[2]"_path;
+        constexpr auto path = "a.b[2]"_p;
         tokens = ToStrings(path);
     }
     EXPECT_EQ((std::vector<std::string>{"a", "b", "[2]"}), tokens);

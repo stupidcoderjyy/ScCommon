@@ -6,6 +6,7 @@
 #define SCCOMMON_JSON_ACCESS_MIXIN_H
 
 #include <cstddef>
+#include <format>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -102,6 +103,9 @@ class JsonAccessMixin {
         "如 Put<int, Required>(path, out) / Get<int, Required>(path)");
     const Json* base = self().node();
     if (base == nullptr) {
+      if constexpr (std::is_same_v<Policy, Required>) {
+        self().error_handler().OnPathResolveError(detail::PathString(path));
+      }
       out = std::move(default_val);
       return;
     }
@@ -138,6 +142,12 @@ class JsonAccessMixin {
   void FillArray(const Parts<N>& path, Container& arr) {
     using T = Container::value_type;
     arr.clear();
+    if (self().node() == nullptr) {
+      if constexpr (std::is_same_v<Policy, Required>) {
+        self().error_handler().OnPathResolveError(detail::PathString(path));
+      }
+      return;
+    }
     const auto range = self().template ViewArray<Policy>(path);
     const Json* array = range.node();
     if (array == nullptr) {
@@ -151,12 +161,9 @@ class JsonAccessMixin {
       const Json& element = JsonTraits<Json>::GetArrayElement(*array, i);
       T value{};
       if (!Ext::Extract(element, value)) {
-        std::string element_path = detail::PathString(path);
-        element_path += '[';
-        detail::AppendNumber(element_path, i);
-        element_path += ']';
-        self().error_handler().OnTypeMismatch(element_path);
-        return;  // 若 E 返回，则中止填充
+        auto path_s = std::format("{}[{}]", detail::PathString(path), i);
+        self().error_handler().OnTypeMismatch(path_s);
+        return;
       }
       arr.push_back(std::move(value));
     }
@@ -167,6 +174,12 @@ class JsonAccessMixin {
   void FillMap(const Parts<N>& path, Container& map) {
     using T = Container::mapped_type;
     map.clear();
+    if (self().node() == nullptr) {
+      if constexpr (std::is_same_v<Policy, Required>) {
+        self().error_handler().OnPathResolveError(detail::PathString(path));
+      }
+      return;
+    }
     const auto range = self().template ViewObject<Policy>(path);
     const Json* object = range.node();
     if (object == nullptr) {
@@ -183,7 +196,7 @@ class JsonAccessMixin {
         }
         member_path += member.first;
         self().error_handler().OnTypeMismatch(member_path);
-        return;  // 若 E 返回，则中止填充
+        return;
       }
       map.emplace(std::string(member.first), std::move(value));
     }

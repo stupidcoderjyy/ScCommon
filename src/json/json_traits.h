@@ -25,11 +25,11 @@ struct OwnedJson {
 template <typename Json>
 using OwnedJsonT = OwnedJson<Json>::Type;
 
-// 各库特化：把文本/流解析进持有类型，失败时调用 handler 再抛出
+// 各库特化：把文本/流解析进持有类型，失败时调用 handler, 返回false
 template <typename Json, JsonErrorHandler E = DefaultJsonErrorHandler>
 struct JsonParseTraits {
-  static void Parse(std::string_view text, OwnedJsonT<Json>& out, E& handler);
-  static void Parse(std::istream& is, OwnedJsonT<Json>& out, E& handler);
+  static bool Parse(std::string_view text, OwnedJsonT<Json>& out, E& handler);
+  static bool Parse(std::istream& is, OwnedJsonT<Json>& out, E& handler);
 };
 
 // 节点类型判断

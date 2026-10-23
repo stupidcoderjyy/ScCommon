@@ -128,13 +128,13 @@ static void SC_BENCH_NAME(AccessScalarOurs)(benchmark::State& state) {
     double d = 0;
     bool flag = false;
     std::string s;
-    view.Put<int, Required>("a.b"_path, i);
-    view.Put<unsigned int, Required>("u"_path, u);
-    view.Put<std::int64_t, Required>("i64"_path, i64);
-    view.Put<std::uint64_t, Required>("u64"_path, u64);
-    view.Put<double, Required>("d"_path, d);
-    view.Put<bool, Required>("flag"_path, flag);
-    view.Put<std::string, Required>("s"_path, s);
+    view.Put<int, Required>("a.b"_p, i);
+    view.Put<unsigned int, Required>("u"_p, u);
+    view.Put<std::int64_t, Required>("i64"_p, i64);
+    view.Put<std::uint64_t, Required>("u64"_p, u64);
+    view.Put<double, Required>("d"_p, d);
+    view.Put<bool, Required>("flag"_p, flag);
+    view.Put<std::string, Required>("s"_p, s);
     benchmark::DoNotOptimize(i);
     benchmark::DoNotOptimize(u);
     benchmark::DoNotOptimize(i64);
@@ -175,8 +175,8 @@ static void SC_BENCH_NAME(AccessArrayOurs)(benchmark::State& state) {
   JsonView<SC_BENCH_TYPE> view(json);
   for (auto _ : state) {
     auto copied =
-        view.Get<std::vector<std::int64_t>, Required>("list"_path);
-    const auto range = view.ViewArray<Required>("list"_path);
+        view.Get<std::vector<std::int64_t>, Required>("list"_p);
+    const auto range = view.ViewArray<Required>("list"_p);
     std::int64_t sum = 0;
     for (const auto& element : range) {
       sum += element.GetInt64();
@@ -206,9 +206,9 @@ static void SC_BENCH_NAME(AccessObjectOurs)(benchmark::State& state) {
   JsonView<SC_BENCH_TYPE> view(json);
   for (auto _ : state) {
     auto copied = view.Get<std::map<std::string, std::int64_t>, Required>(
-        "obj"_path);
+        "obj"_p);
     std::int64_t sum = 0;
-    for (auto&& [key, value] : view.ViewObject<Required>("obj"_path)) {
+    for (auto&& [key, value] : view.ViewObject<Required>("obj"_p)) {
       sum += value.GetInt64();
       sum += static_cast<std::int64_t>(key.size());
     }
@@ -236,10 +236,10 @@ static void SC_BENCH_NAME(WriteScalarOurs)(benchmark::State& state) {
   JsonOwner<SC_BENCH_TYPE> owner(SC_BENCH_JSON_TEXT());
   JsonWriter<SC_BENCH_TYPE> writer(owner);
   for (auto _ : state) {
-    writer["i"_path] = 42;
-    writer["d"_path] = 3.5;
-    writer["flag"_path] = true;
-    writer["s"_path] = std::string("hello");
+    writer["i"_p] = 42;
+    writer["d"_p] = 3.5;
+    writer["flag"_p] = true;
+    writer["s"_p] = std::string("hello");
     benchmark::DoNotOptimize(owner.json());
   }
 }
@@ -289,8 +289,8 @@ static void SC_BENCH_NAME(WriteNestedOurs)(benchmark::State& state) {
   JsonOwner<SC_BENCH_TYPE> owner(SC_BENCH_JSON_TEXT());
   JsonWriter<SC_BENCH_TYPE> writer(owner);
   for (auto _ : state) {
-    writer["a.b"_path] = 1;
-    writer.Set<Required>("new.deep"_path, 2);
+    writer["a.b"_p] = 1;
+    writer.Set<Required>("new.deep"_p, 2);
     benchmark::DoNotOptimize(owner.json());
   }
 }
@@ -320,7 +320,7 @@ static void SC_BENCH_NAME(AccessStructOurs)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   JsonView<SC_BENCH_TYPE> view(json);
   for (auto _ : state) {
-    auto value = view.Get<SC_BENCH_NAME(BenchStruct)>(""_path);
+    auto value = view.Get<SC_BENCH_NAME(BenchStruct)>(""_p);
     benchmark::DoNotOptimize(value);
   }
 }

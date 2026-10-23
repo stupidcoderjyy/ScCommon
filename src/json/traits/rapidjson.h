@@ -416,27 +416,27 @@ struct JsonWriteTraits<rapidjson::Value> {
 
 template <JsonErrorHandler E>
 struct JsonParseTraits<rapidjson::Value, E> {
-  static void Parse(std::string_view text, rapidjson::Document& out,
+  static bool Parse(std::string_view text, rapidjson::Document& out,
                     E& handler) {
     out.Parse<rapidjson::kParseDefaultFlags, rapidjson::UTF8<>>(text.data(),
                                                                 text.size());
     if (out.HasParseError()) {
-      std::runtime_error e("rapidjson parse error at offset " +
+      handler.OnJsonParseError("rapidjson parse error at offset " +
                            std::to_string(out.GetErrorOffset()));
-      handler.OnJsonParseError(e.what());
-      throw std::move(e);
+      return false;
     }
+    return true;
   }
 
-  static void Parse(std::istream& is, rapidjson::Document& out, E& handler) {
+  static bool Parse(std::istream& is, rapidjson::Document& out, E& handler) {
     rapidjson::IStreamWrapper wrapper(is);
     out.ParseStream(wrapper);
     if (out.HasParseError()) {
-      std::runtime_error e("rapidjson parse error at offset " +
+      handler.OnJsonParseError("rapidjson parse error at offset " +
                            std::to_string(out.GetErrorOffset()));
-      handler.OnJsonParseError(e.what());
-      throw std::move(e);
+      return false;
     }
+      return true;
   }
 };
 

@@ -376,22 +376,24 @@ struct JsonWriteTraits<nlohmann::json> {
 
 template <JsonErrorHandler E>
 struct JsonParseTraits<nlohmann::json, E> {
-  static void Parse(std::string_view text, nlohmann::json& out, E& handler) {
+  static bool Parse(std::string_view text, nlohmann::json& out, E& handler) {
     try {
       out = nlohmann::json::parse(text.data(), text.data() + text.size());
     } catch (std::exception& e) {
       handler.OnJsonParseError(e.what());
-      throw;
+      return false;
     }
+      return true;
   }
 
-  static void Parse(std::istream& is, nlohmann::json& out, E& handler) {
+  static bool Parse(std::istream& is, nlohmann::json& out, E& handler) {
     try {
       out = nlohmann::json::parse(is);
     } catch (std::exception& e) {
       handler.OnJsonParseError(e.what());
-      throw;
+      return false;
     }
+      return true;
   }
 };
 
