@@ -21,11 +21,6 @@ namespace sc::reflect {
 template <typename T, typename F>
 struct FieldInfo {
   std::string_view name;
-  F& (*get)(T&);
-  const F& (*get_const)(const T&);
-
-  F& Get(T& value) const { return get(value); }
-  const F& Get(const T& value) const { return get_const(value); }
 };
 
 namespace detail {
@@ -54,9 +49,7 @@ namespace detail {
 template <typename T, std::size_t I>
 consteval auto MakeFieldInfo() {
   using F = FieldType<I, T>;
-  return FieldInfo<T, F>{
-      FieldName<I, T>(), static_cast<F& (*)(T&)>(&GetFieldAt<I, T>),
-      static_cast<const F& (*)(const T&)>(&GetFieldAt<I, T>)};
+  return FieldInfo<T, F>{FieldName<I, T>()};
 }
 
 template <typename T, std::size_t... I>
@@ -132,12 +125,18 @@ constexpr const auto& GetField(const T& value) noexcept {
 
 template <common::FixedString S, typename T>
 constexpr auto& GetField(T& value) noexcept {
-  return GetFieldInfo<S, T>().Get(value);
+  constexpr auto i = FindFieldIndex<S, T>(
+      std::make_index_sequence<FieldCount<T>()>{});
+  static_assert(i < FieldCount<T>(), "reflect: no field with the given name");
+  return detail::GetFieldAt<i, T>(value);
 }
 
 template <common::FixedString S, typename T>
 constexpr const auto& GetField(const T& value) noexcept {
-  return GetFieldInfo<S, T>().Get(value);
+  constexpr auto i = FindFieldIndex<S, T>(
+      std::make_index_sequence<FieldCount<T>()>{});
+  static_assert(i < FieldCount<T>(), "reflect: no field with the given name");
+  return detail::GetFieldAt<i, T>(value);
 }
 
 }  // namespace sc::reflect

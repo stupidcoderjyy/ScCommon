@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -151,14 +150,17 @@ class JsonWriteMixin {
 
   template <AccessPolicy Policy, typename T>
   bool WriteFields(Json& target, const T& value) {
+    return WriteFieldSequence<Policy>(
+        target, value, std::make_index_sequence<reflect::FieldCount<T>()>{});
+  }
+
+  template <AccessPolicy Policy, typename T, std::size_t... I>
+  bool WriteFieldSequence(Json& target, const T& value,
+                          std::index_sequence<I...>) {
     bool ok = true;
-    std::apply(
-        [&](const auto&... field) {
-          ((ok =
-                ok && WriteValue<Policy>(target, field.name, field.Get(value))),
-           ...);
-        },
-        reflect::Descriptor<T>::fields());
+    ((ok = ok && WriteValue<Policy>(target, reflect::FieldName<I, T>(),
+                                    reflect::GetField<I, T>(value))),
+     ...);
     return ok;
   }
 
