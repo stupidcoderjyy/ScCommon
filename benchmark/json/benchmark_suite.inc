@@ -174,13 +174,13 @@ static void SC_BENCH_NAME(AccessScalarOurs)(benchmark::State& state) {
 static void SC_BENCH_NAME(AccessScalarNative)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   for (auto _ : state) {
-    const int i = SC_BENCH_NATIVE_GET_INT(json["a"]["b"]);
-    const unsigned int u = SC_BENCH_NATIVE_GET_UINT(json["u"]);
-    const std::int64_t i64 = SC_BENCH_NATIVE_GET_INT64(json["i64"]);
-    const std::uint64_t u64 = SC_BENCH_NATIVE_GET_UINT64(json["u64"]);
-    const double d = SC_BENCH_NATIVE_GET_DOUBLE(json["d"]);
-    const bool flag = SC_BENCH_NATIVE_GET_BOOL(json["flag"]);
-    const std::string s = SC_BENCH_NATIVE_GET_STRING(json["s"]);
+    int i = SC_BENCH_NATIVE_GET_INT(json["a"]["b"]);
+    unsigned int u = SC_BENCH_NATIVE_GET_UINT(json["u"]);
+    std::int64_t i64 = SC_BENCH_NATIVE_GET_INT64(json["i64"]);
+    std::uint64_t u64 = SC_BENCH_NATIVE_GET_UINT64(json["u64"]);
+    double d = SC_BENCH_NATIVE_GET_DOUBLE(json["d"]);
+    bool flag = SC_BENCH_NATIVE_GET_BOOL(json["flag"]);
+    std::string s = SC_BENCH_NATIVE_GET_STRING(json["s"]);
     benchmark::DoNotOptimize(i);
     benchmark::DoNotOptimize(u);
     benchmark::DoNotOptimize(i64);

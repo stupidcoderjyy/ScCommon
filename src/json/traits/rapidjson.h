@@ -195,17 +195,34 @@ struct JsonAccessTraits<rapidjson::Value> {
   }
 
   static const Json* TryGetChild(const Json& json, std::string_view key) {
-    if (!json.IsObject()) {
+    if (!json.IsObject()) [[unlikely]] {
       return nullptr;
     }
+    const auto begin = json.MemberBegin();
     const auto end = json.MemberEnd();
-    for (auto it = json.MemberBegin(); it != end; ++it) {
-      if (const auto len = it->name.GetStringLength();
-          len == key.size() &&
-          (len == 0 ||
-           std::memcmp(it->name.GetString(), key.data(), len) == 0)) {
-        return &it->value;
+    if (key.empty()) [[unlikely]] {
+      for (auto it = begin; it != end; ++it) {
+        if (it->name.GetStringLength() == 0) {
+          return &it->value;
+        }
       }
+      return nullptr;
+    }
+    const auto c0 = key[0];
+    const auto size = key.size();
+    for (auto it = begin; it != end; ++it) {
+      const auto* s = it->name.GetString();
+      if (s[0] != c0 || it->name.GetStringLength() != size) {
+        continue;
+      }
+      if (size == 1) [[unlikely]] return &it->value;
+      if (s[1] != key[1]) [[unlikely]]  continue;
+      if (size == 2) [[unlikely]]  return &it->value;
+      if (s[2] != key[2]) [[unlikely]]  continue;
+      if (size == 3) [[unlikely]]  return &it->value;
+      if (s[3] != key[3]) [[unlikely]]  continue;
+      if (size == 4) [[unlikely]]  return &it->value;
+      if (std::memcmp(s, key.data(), size) == 0) return &it->value;
     }
     return nullptr;
   }

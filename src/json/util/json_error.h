@@ -77,10 +77,6 @@ struct ErrorCodeJsonErrorHandler {
   int next_ec_{0};
 };
 
-inline DefaultJsonErrorHandler kDefaultErrorHandler{};
-inline EmptyJsonErrorHandler kEmptyErrorHandler{};
-inline ErrorCodeJsonErrorHandler kErrorCodeErrorHandler{};
-
 template <typename T>
 concept JsonErrorHandler =
     std::default_initializable<T> &&
@@ -94,11 +90,14 @@ concept JsonErrorHandler =
 template <JsonErrorHandler E>
 E& GetDefaultErrorHandler() {
   if constexpr (std::is_same_v<E, EmptyJsonErrorHandler>) {
-    return kEmptyErrorHandler;
+    static EmptyJsonErrorHandler handler;
+    return handler;
   } else if constexpr (std::is_same_v<E, DefaultJsonErrorHandler>) {
-    return kDefaultErrorHandler;
+    static DefaultJsonErrorHandler handler;
+    return handler;
   } else if constexpr (std::is_same_v<E, ErrorCodeJsonErrorHandler>) {
-    return kErrorCodeErrorHandler;
+    static ErrorCodeJsonErrorHandler handler;
+    return handler;
   } else {
     static_assert(!std::is_same_v<E, E>,
                   "sc::json: custom error handler must be passed explicitly");

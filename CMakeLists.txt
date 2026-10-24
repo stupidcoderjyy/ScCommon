@@ -2,7 +2,6 @@
 project(ScCommon)
 
 include(cmake/format.cmake)
-include(cmake/add_test_target.cmake)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,3 +44,5 @@ add_executable(${TARGET} main.cpp)
 target_link_libraries(${TARGET} PRIVATE
     sc::json
 )
+
+target_compile_options(${TARGET} PRIVATE -O2)

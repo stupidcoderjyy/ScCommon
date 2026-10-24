@@ -1,3 +1,5 @@
+include(add_test_target.cmake)
+
 add_test_target(test_json_nlohmann
     SOURCES json_parser_nlohmann_test.cpp
     LIBS sc::json)

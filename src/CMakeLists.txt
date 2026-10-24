@@ -17,7 +17,6 @@ else ()
 endif ()
 
 target_compile_definitions(${TARGET} INTERFACE
-    NDEBUG
     $<$<CONFIG:Release>:NDEBUG>
 )
 

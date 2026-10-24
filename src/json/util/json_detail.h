@@ -55,13 +55,12 @@ std::string PathString(const Parts<N>& path) {
 //
 // Json路径解析
 //
+
 template <typename Json, bool kCreateOnMissing = false>
 const Json* Step(const Json* node, std::string_view token,
                  JsonOwnerStorage<Json>* owner = nullptr) {
-  if (!node || token.empty()) {
-    return nullptr;
-  }
-  if (token.front() != '[') {
+  if (!node || token.empty()) [[unlikely]] return nullptr;
+  if (token.front() != '[') [[likely]] {
     if (const Json* child = JsonTraits<Json>::TryGetChild(*node, token);
         child != nullptr) {
       return child;
@@ -73,20 +72,18 @@ const Json* Step(const Json* node, std::string_view token,
     }
     return nullptr;
   }
-  if (token.size() < 2 || token.back() != ']') {
+  if (token.size() < 2 || token.back() != ']') [[unlikely]]
     return nullptr;
-  }
-  const std::string_view digits = token.substr(1, token.size() - 2);
+  const auto digits = token.substr(1, token.size() - 2);
   std::size_t index = 0;
   if (auto [ptr, ec] =
           std::from_chars(digits.data(), digits.data() + digits.size(), index);
-      ec != std::errc() || ptr != digits.data() + digits.size()) {
+      ec != std::errc() || ptr != digits.data() + digits.size()) [[unlikely]] {
     return nullptr;
   }
   if (!JsonTraits<Json>::IsArray(*node) ||
-      index >= JsonTraits<Json>::GetArraySize(*node)) {
+      index >= JsonTraits<Json>::GetArraySize(*node)) [[unlikely]]
     return nullptr;
-  }
   return &JsonTraits<Json>::GetArrayElement(*node, index);
 }
 
