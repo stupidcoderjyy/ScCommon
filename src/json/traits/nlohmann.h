@@ -153,11 +153,11 @@ struct JsonAccessTraits<nlohmann::json> {
     out = json.get<double>();
     return true;
   }
-  static bool GetString(const Json& json, std::string& out) {
+  static bool GetString(const Json& json, std::string_view& out) {
     if (!json.is_string()) {
       return false;
     }
-    out = json.get<std::string>();
+    out = json.get_ref<const std::string&>();
     return true;
   }
   static bool GetBool(const Json& json, bool& out) {
@@ -178,6 +178,10 @@ struct JsonAccessTraits<nlohmann::json> {
   static std::size_t GetArraySize(const Json& json) { return json.size(); }
   static const Json& GetArrayElement(const Json& json, std::size_t index) {
     return json.at(index);
+  }
+  static const Json* NextArrayElement(const Json&, const Json* current,
+                                      std::size_t) noexcept {
+    return current + 1;
   }
 };
 

@@ -15,4 +15,5 @@ function(add_benchmark_target name)
     add_format_target("${name}" ${ARG_SOURCES})
 endfunction()
 
-add_subdirectory(json)
+add_subdirectory(json_access)
+add_subdirectory(json_write)

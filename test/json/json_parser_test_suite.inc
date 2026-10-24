@@ -114,8 +114,12 @@ T TraitGet(const SC_JSON_TYPE& node) {
     JsonTraits<SC_JSON_TYPE>::GetUint64(node, out);
   } else if constexpr (std::is_same_v<T, double>) {
     JsonTraits<SC_JSON_TYPE>::GetDouble(node, out);
-  } else if constexpr (std::is_same_v<T, std::string>) {
+  } else if constexpr (std::is_same_v<T, std::string_view>) {
     JsonTraits<SC_JSON_TYPE>::GetString(node, out);
+  } else if constexpr (std::is_same_v<T, std::string>) {
+    std::string_view view;
+    JsonTraits<SC_JSON_TYPE>::GetString(node, view);
+    out.assign(view);
   } else if constexpr (std::is_same_v<T, bool>) {
     JsonTraits<SC_JSON_TYPE>::GetBool(node, out);
   }

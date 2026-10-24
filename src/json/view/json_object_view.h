@@ -5,8 +5,8 @@
 #ifndef SCCOMMON_JSON_OBJECT_VIEW_H
 #define SCCOMMON_JSON_OBJECT_VIEW_H
 
-#include <cstddef>
 #include <concepts>
+#include <cstddef>
 #include <iterator>
 #include <memory>
 #include <string_view>

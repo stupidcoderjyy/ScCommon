@@ -122,12 +122,12 @@ struct JsonAccessTraits<rapidjson::Value> {
     return false;
   }
   static bool GetInt64(const Json& json, std::int64_t& out) {
-    if (json.IsInt64()) {
-      out = json.GetInt64();
+    if (json.IsInt()) [[likely]] {
+      out = json.GetInt();
       return true;
     }
-    if (json.IsInt()) {
-      out = json.GetInt();
+    if (json.IsInt64()) {
+      out = json.GetInt64();
       return true;
     }
     if (json.IsUint()) {
@@ -179,11 +179,11 @@ struct JsonAccessTraits<rapidjson::Value> {
     out = json.GetDouble();
     return true;
   }
-  static bool GetString(const Json& json, std::string& out) {
+  static bool GetString(const Json& json, std::string_view& out) {
     if (!json.IsString()) {
       return false;
     }
-    out.assign(json.GetString(), json.GetStringLength());
+    out = {json.GetString(), json.GetStringLength()};
     return true;
   }
   static bool GetBool(const Json& json, bool& out) {
@@ -192,6 +192,36 @@ struct JsonAccessTraits<rapidjson::Value> {
     }
     out = json.GetBool();
     return true;
+  }
+
+  static std::uint64_t LoadKeyWord(const char* data) {
+    std::uint64_t word = 0;
+    std::memcpy(&word, data, sizeof(word));
+    return word;
+  }
+
+  static bool KeyEqualLong(const char* name,
+                                  std::string_view key) {
+    const std::size_t size = key.size();
+    const char* data = key.data();
+    if (size < 8) {
+      return std::memcmp(name, data, size) == 0;
+    }
+    if (size <= 16) {
+      return LoadKeyWord(name) == LoadKeyWord(data) &&
+             LoadKeyWord(name + size - 8) ==
+                 LoadKeyWord(data + size - 8);
+    }
+    if (size <= 24) {
+      return LoadKeyWord(name) == LoadKeyWord(data) &&
+             LoadKeyWord(name + 8) == LoadKeyWord(data + 8) &&
+             LoadKeyWord(name + size - 8) ==
+                 LoadKeyWord(data + size - 8);
+    }
+    return LoadKeyWord(name) == LoadKeyWord(data) &&
+           LoadKeyWord(name + size - 8) ==
+               LoadKeyWord(data + size - 8) &&
+           std::memcmp(name + 8, data + 8, size - 16) == 0;
   }
 
   static const Json* TryGetChild(const Json& json, std::string_view key) {
@@ -222,13 +252,17 @@ struct JsonAccessTraits<rapidjson::Value> {
       if (size == 3) [[unlikely]]  return &it->value;
       if (s[3] != key[3]) [[unlikely]]  continue;
       if (size == 4) [[unlikely]]  return &it->value;
-      if (std::memcmp(s, key.data(), size) == 0) return &it->value;
+      if (KeyEqualLong(s, key)) return &it->value;
     }
     return nullptr;
   }
   static std::size_t GetArraySize(const Json& json) { return json.Size(); }
   static const Json& GetArrayElement(const Json& json, std::size_t index) {
     return json[static_cast<rapidjson::SizeType>(index)];
+  }
+  static const Json* NextArrayElement(const Json&, const Json* current,
+                                      std::size_t) noexcept {
+    return current + 1;
   }
 };
 

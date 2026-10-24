@@ -55,12 +55,14 @@ struct JsonAccessTraits {
   static bool GetInt64(const Json&, std::int64_t&) noexcept;
   static bool GetUint64(const Json&, std::uint64_t&) noexcept;
   static bool GetDouble(const Json&, double&) noexcept;
-  static bool GetString(const Json&, std::string&);
+  static bool GetString(const Json&, std::string_view&);
   static bool GetBool(const Json&, bool&) noexcept;
 
   static const Json* TryGetChild(const Json&, std::string_view key) noexcept;
   static std::size_t GetArraySize(const Json&) noexcept;
   static const Json& GetArrayElement(const Json&, std::size_t index) noexcept;
+  static const Json* NextArrayElement(const Json& array, const Json* current,
+                                      std::size_t next_index) noexcept;
 };
 
 // 其他

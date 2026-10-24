@@ -75,11 +75,16 @@ struct JsonAccessTraits<Json::Value> {
     out = json.asDouble();
     return true;
   }
-  static bool GetString(const Json& json, std::string& out) {
+  static bool GetString(const Json& json, std::string_view& out) {
     if (!json.isString()) {
       return false;
     }
-    out = json.asString();
+    const char* begin = nullptr;
+    const char* end = nullptr;
+    if (!json.getString(&begin, &end)) {
+      return false;
+    }
+    out = {begin, static_cast<std::size_t>(end - begin)};
     return true;
   }
   static bool GetBool(const Json& json, bool& out) {
@@ -99,6 +104,10 @@ struct JsonAccessTraits<Json::Value> {
 
   static const Json& GetArrayElement(const Json& json, std::size_t index) {
     return json[static_cast<Json::ArrayIndex>(index)];
+  }
+  static const Json* NextArrayElement(const Json& json, const Json*,
+                                      std::size_t next_index) {
+    return &GetArrayElement(json, next_index);
   }
 };
 

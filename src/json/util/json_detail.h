@@ -59,7 +59,8 @@ std::string PathString(const Parts<N>& path) {
 template <typename Json, bool kCreateOnMissing = false>
 const Json* Step(const Json* node, std::string_view token,
                  JsonOwnerStorage<Json>* owner = nullptr) {
-  if (!node || token.empty()) [[unlikely]] return nullptr;
+  if (!node || token.empty()) [[unlikely]]
+    return nullptr;
   if (token.front() != '[') [[likely]] {
     if (const Json* child = JsonTraits<Json>::TryGetChild(*node, token);
         child != nullptr) {

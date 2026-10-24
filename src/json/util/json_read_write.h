@@ -63,10 +63,9 @@ template <typename, typename = void>
 struct IsList : std::false_type {};
 
 template <typename T>
-struct IsList<
-    T, std::void_t<typename T::value_type,
-                   decltype(std::declval<T&>().resize(std::size_t{})),
-                   decltype(std::declval<T&>()[std::size_t{}])>>
+struct IsList<T, std::void_t<typename T::value_type,
+                             decltype(std::declval<T&>().resize(std::size_t{})),
+                             decltype(std::declval<T&>()[std::size_t{}])>>
     : std::bool_constant<
           is_sequence_v<T> &&
           std::is_same_v<decltype(std::declval<T&>()[std::size_t{}]),
@@ -78,10 +77,11 @@ inline constexpr bool is_list_v = IsList<T>::value;
 template <typename T>
 inline constexpr bool is_large_object_v =
     reflect::is_reflectable_v<T> || detail::is_sequence_v<T> ||
-      detail::is_map_v<T>;
+    detail::is_map_v<T>;
 
 template <typename T>
-inline constexpr bool is_self_accessible_v = reflect::is_reflectable_v<T> || is_map_v<T>;
+inline constexpr bool is_self_accessible_v =
+    reflect::is_reflectable_v<T> || is_map_v<T>;
 
 }  // namespace detail
 
@@ -99,8 +99,15 @@ struct Extractor {
       return JsonTraits<Json>::GetUint64(json, val);
     } else if constexpr (std::is_same_v<T, double>) {
       return JsonTraits<Json>::GetDouble(json, val);
-    } else if constexpr (std::is_same_v<T, std::string>) {
+    } else if constexpr (std::is_same_v<T, std::string_view>) {
       return JsonTraits<Json>::GetString(json, val);
+    } else if constexpr (std::is_same_v<T, std::string>) {
+      std::string_view view;
+      if (!JsonTraits<Json>::GetString(json, view)) {
+        return false;
+      }
+      val.assign(view);
+      return true;
     } else if constexpr (std::is_same_v<T, bool>) {
       return JsonTraits<Json>::GetBool(json, val);
     } else if constexpr (detail::is_optional_v<T>) {
@@ -147,7 +154,7 @@ inline constexpr auto is_uint64_v =
     std::is_integral_v<T> && sizeof(T) == sizeof(std::uint64_t) &&
     std::is_unsigned_v<T>;
 
-}
+}  // namespace detail
 
 template <typename Json, typename T>
 struct Injector {

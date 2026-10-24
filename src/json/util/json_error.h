@@ -6,20 +6,23 @@
 #define SCCOMMON_JSON_ERROR_H
 
 #include <concepts>
+#include <format>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <format>
 
 namespace sc::json {
 
 struct DefaultJsonErrorHandler {
-  static void OnPathResolveError(std::string_view path, std::string_view reason) {
-    throw std::runtime_error(std::format("sc::json: failed to resolve path '{}': {}", path, reason));
+  static void OnPathResolveError(std::string_view path,
+                                 std::string_view reason) {
+    throw std::runtime_error(
+        std::format("sc::json: failed to resolve path '{}': {}", path, reason));
   }
   static void OnTypeMismatch(std::string_view path, std::string_view reason) {
-    throw std::runtime_error(std::format("sc::json: type mismatch at path '{}': {}", path, reason));
+    throw std::runtime_error(
+        std::format("sc::json: type mismatch at path '{}': {}", path, reason));
   }
   static void OnJsonParseError(std::string_view reason) {
     throw std::runtime_error("sc::json: invalid json: " + std::string(reason));

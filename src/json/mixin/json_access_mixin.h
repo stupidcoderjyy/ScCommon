@@ -27,14 +27,20 @@ class JsonAccessMixin {
     const Json* target;
     const Json* base = self().node();
     if constexpr (N == 0) {
-      static_assert(detail::is_self_accessible_v<T>, "detail::is_self_accessible_v");
+      static_assert(detail::is_self_accessible_v<T>,
+                    "detail::is_self_accessible_v");
       target = base;
+    } else if constexpr (N == 1) {
+      target = base && !path[0].empty() && path[0].front() != '['
+                   ? JsonTraits<Json>::TryGetChild(*base, path[0])
+                   : detail::Step<Json>(base, path[0]);
     } else {
       target = detail::ResolvePath<Json, N>(base, path);
     }
     if (!target) {
       if constexpr (std::is_same_v<Policy, Required>)
-        self().error_handler().OnPathResolveError(detail::PathString(path), "Put");
+        self().error_handler().OnPathResolveError(detail::PathString(path),
+                                                  "Put");
       return;
     }
     if (!LoadType<Policy, T>(*target, out)) {
@@ -90,34 +96,40 @@ class JsonAccessMixin {
                          std::make_index_sequence<reflect::FieldCount<T>()>{});
       return true;
     } else if constexpr (detail::is_sequence_v<T>) {
-      if (!JsonTraits<Json>::IsArray(node)) {
+      if (!JsonTraits<Json>::IsArray(node)) [[unlikely]] {
         return false;
       }
       const std::size_t size = JsonTraits<Json>::GetArraySize(node);
       out.clear();
       using E = T::value_type;
-      if constexpr (detail::is_list_v<T>) { //快速路径
+      if constexpr (detail::is_list_v<T>) {  // 快速路径
         out.resize(size);
+        const Json* json_element =
+            size == 0 ? nullptr : &JsonTraits<Json>::GetArrayElement(node, 0);
         for (std::size_t i = 0; i < size; ++i) {
-          if (!LoadType<Policy>(JsonTraits<Json>::GetArrayElement(node, i),
-                                out[i])) {
+          if (!LoadType<Policy>(*json_element, out[i])) [[unlikely]] {
             // 遇到不匹配的类型直接终止
             out.resize(i);
             return false;
           }
+          json_element = JsonTraits<Json>::NextArrayElement(
+              node, json_element, i + 1);
         }
-      } else { //不支持is_list_v的列表回退路径
+      } else {  // 不支持is_list_v的列表回退路径
         if constexpr (requires { out.reserve(std::size_t{}); }) {
           out.reserve(size);
         }
+        const Json* json_element =
+            size == 0 ? nullptr : &JsonTraits<Json>::GetArrayElement(node, 0);
         for (std::size_t i = 0; i < size; ++i) {
           E element{};
-          if (!LoadType<Policy>(JsonTraits<Json>::GetArrayElement(node, i),
-                                element)) {
+          if (!LoadType<Policy>(*json_element, element)) {
             // 遇到不匹配的类型直接终止
             return false;
           }
           out.push_back(std::move(element));
+          json_element = JsonTraits<Json>::NextArrayElement(
+              node, json_element, i + 1);
         }
       }
       return true;
@@ -149,8 +161,7 @@ class JsonAccessMixin {
       for (auto it = JsonTraits<Json>::MemberBegin(node);
            it != JsonTraits<Json>::MemberEnd(node); ++it) {
         const auto member = *it;
-        ((member.first == reflect::FieldName<I, T>() &&
-                  children[I] == nullptr
+        ((member.first == reflect::FieldName<I, T>() && children[I] == nullptr
               ? static_cast<void>(children[I] = member.second)
               : void()),
          ...);

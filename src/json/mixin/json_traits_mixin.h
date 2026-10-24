@@ -75,10 +75,9 @@ class JsonTraitsMixin {
     double out{};
     return n != nullptr && JsonTraits<Json>::GetDouble(*n, out) ? out : 0.0;
   }
-  [[nodiscard]] std::string GetString() const {
+  [[nodiscard]] std::string_view GetString() const {
     auto* n = node();
-    std::string out;
-    if (n != nullptr && JsonTraits<Json>::GetString(*n, out)) {
+    if (std::string_view out; n && JsonTraits<Json>::GetString(*n, out)) {
       return out;
     }
     return {};
