@@ -251,12 +251,12 @@ TEST(ReflectPfrGetField, LargeAggregate) {
 
 // ---------------- 自动元信息 ----------------
 
-static_assert(sc::reflect::reflectable_v<Point>);
-static_assert(sc::reflect::reflectable_v<Mixed>);
-static_assert(sc::reflect::reflectable_v<Unregistered>);
-static_assert(!sc::reflect::reflectable_v<Empty>);
-static_assert(!sc::reflect::reflectable_v<int>);
-static_assert(!sc::reflect::reflectable_v<Unregistered&>);
+static_assert(sc::reflect::is_reflectable_v<Point>);
+static_assert(sc::reflect::is_reflectable_v<Mixed>);
+static_assert(sc::reflect::is_reflectable_v<Unregistered>);
+static_assert(!sc::reflect::is_reflectable_v<Empty>);
+static_assert(!sc::reflect::is_reflectable_v<int>);
+static_assert(!sc::reflect::is_reflectable_v<Unregistered&>);
 static_assert(sc::reflect::FieldCount<Point>() == 2);
 static_assert(sc::reflect::FieldCount<Mixed>() == 3);
 static_assert(sc::reflect::GetFieldName<0, Point>() == "x");
@@ -265,11 +265,11 @@ static_assert(sc::reflect::GetFieldName<"i"_s, Mixed>() == "i");
 static_assert(sc::reflect::GetFieldName<"d"_s, Mixed>() == "d");
 
 TEST(ReflectConstraint, ReflectableAggregates) {
-  EXPECT_TRUE(sc::reflect::reflectable_v<Point>);
-  EXPECT_TRUE(sc::reflect::reflectable_v<Unregistered>);
-  EXPECT_FALSE(sc::reflect::reflectable_v<Empty>);
-  EXPECT_FALSE(sc::reflect::reflectable_v<int>);
-  EXPECT_FALSE(sc::reflect::reflectable_v<Unregistered&>);
+  EXPECT_TRUE(sc::reflect::is_reflectable_v<Point>);
+  EXPECT_TRUE(sc::reflect::is_reflectable_v<Unregistered>);
+  EXPECT_FALSE(sc::reflect::is_reflectable_v<Empty>);
+  EXPECT_FALSE(sc::reflect::is_reflectable_v<int>);
+  EXPECT_FALSE(sc::reflect::is_reflectable_v<Unregistered&>);
 }
 
 TEST(ReflectDescriptor, GetFieldByName) {
@@ -329,7 +329,7 @@ TEST(ReflectDescriptor, GetFieldConstReturnsConstReference) {
 
 TEST(ReflectDescriptor, UnregisteredAggregateUsesAutoPath) {
   Unregistered u{5};
-  static_assert(sc::reflect::reflectable_v<Unregistered>);
+  static_assert(sc::reflect::is_reflectable_v<Unregistered>);
   EXPECT_EQ(5, sc::reflect::GetField<0>(u));
   EXPECT_EQ(5, sc::reflect::GetField<"x"_s>(u));
   sc::reflect::GetField<"x"_s>(u) = 6;

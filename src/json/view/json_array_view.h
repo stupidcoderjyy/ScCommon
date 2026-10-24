@@ -127,14 +127,16 @@ JsonArrayView<Json, E> JsonView<Json, E>::ViewArray(
   if (!valid()) {
     return {};
   }
-  const Json* node = detail::ResolveFixedWithPolicy<Json, N, Policy>(
-      json_, path, error_handler());
+  const Json* node = detail::ResolvePath<Json, N>(json_, path);
   if (!node) {
+    if constexpr (std::is_same_v<Policy, Required>) {
+      error_handler().OnPathResolveError(detail::PathString(path), {});
+    }
     return {};
   }
   if (!JsonTraits<Json>::IsArray(*node)) {
     if constexpr (std::is_same_v<Policy, Required>) {
-      error_handler().OnTypeMismatch(detail::PathString(path));
+      error_handler().OnTypeMismatch(detail::PathString(path), {});
     }
     return {};
   }

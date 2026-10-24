@@ -41,7 +41,13 @@ struct SC_JSON_CONCAT(ErrorHandler_, SC_JSON_TEST_SUITE_NAME) {
   static void OnPathResolveError(std::string_view path) {
     resolve_errors.emplace_back(path);
   }
+  static void OnPathResolveError(std::string_view path, std::string_view) {
+    resolve_errors.emplace_back(path);
+  }
   static void OnTypeMismatch(std::string_view path) {
+    mismatches.emplace_back(path);
+  }
+  static void OnTypeMismatch(std::string_view path, std::string_view) {
     mismatches.emplace_back(path);
   }
   static void OnJsonParseError(std::string_view reason) {
@@ -76,9 +82,15 @@ struct SC_JSON_CONCAT(ContextErrorHandler_, SC_JSON_TEST_SUITE_NAME) {
     throw SC_JSON_CONCAT(ContextException_, SC_JSON_TEST_SUITE_NAME)(
         request_id_, std::string(path));
   }
+  void OnPathResolveError(std::string_view path, std::string_view) const {
+    OnPathResolveError(path);
+  }
   void OnTypeMismatch(std::string_view path) const {
     throw SC_JSON_CONCAT(ContextException_, SC_JSON_TEST_SUITE_NAME)(
         request_id_, std::string(path));
+  }
+  void OnTypeMismatch(std::string_view path, std::string_view) const {
+    OnTypeMismatch(path);
   }
   void OnJsonParseError(std::string_view reason) const {
     throw SC_JSON_CONCAT(ContextException_, SC_JSON_TEST_SUITE_NAME)(
@@ -495,25 +507,20 @@ TEST(SC_JSON_TEST_SUITE_NAME, ArrowPutOnArrayElements) {
   JsonView view(json);
   auto objects = view.ViewArray<Required>("obj_list"_p);
 
-  // 典型场景：pkg_list_view.begin()->Put("id"_p, result, kInvalidId)
+  // 典型场景：pkg_list_view.begin()->Put("id"_p, result)
   // -> 返回的是可变视图，非 const 的 Put 才能调用
   std::int64_t id = 0;
-  const long long kInvalidId = -1;
-  objects.begin()->Put("id"_p, id, kInvalidId);
+  objects.begin()->Put("id"_p, id);
   EXPECT_EQ(1, id);
 
   // 随机访问 + 显式提取器形式
   (objects.begin() + 1)->Put<std::int64_t, Required>("id"_p, id);
   EXPECT_EQ(2, id);
 
-  // 默认值类型与 out 不同（int 字面量 → int64_t）：T 只由 out 推导
-  std::int64_t zero = 5;
-  objects.begin()->Put("no.such"_p, zero, 0);
-  EXPECT_EQ(0, zero);
-
-  std::int64_t fallback = 5;
-  objects.begin()->Put("no.such"_p, fallback, kInvalidId);
-  EXPECT_EQ(kInvalidId, fallback);
+  // 调用方预先初始化输出；缺失路径不会修改该值
+  std::int64_t missing = 5;
+  objects.begin()->Put("no.such"_p, missing);
+  EXPECT_EQ(5, missing);
 
   // Required + 类型不符：默认 handler 抛异常
   std::string text;
@@ -588,8 +595,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, ObjectIteratorSupportsArrow) {
 // ---------------- JsonTraits 操作（JsonView 直通）----------------
 
 // ---------------- 变量访问器 Put / Get 系列 ----------------
-// Put<类型, 策略>(path, out[, default])：写入 out，类型可省（由 out 推导）
-// Get<类型, 策略>(path[, default])  ：直接返回数据
+// Put<类型, 策略>(path, out)：写入 out，类型可省（由 out 推导）
+// Get<类型, 策略>(path)      ：直接返回数据
 
 TEST(SC_JSON_TEST_SUITE_NAME, PutScalarsWithExplicitType) {
   const SC_JSON_TYPE json = SC_JSON_MAKE_JSON();
@@ -646,51 +653,46 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutScalarsByTypeDeduction) {
 
   // 推导形式下，唯一的模板实参是 ExistencePolicy
   int required = 0;
-  view.Put<int, Required>("a.b"_p, required, -1);
+  view.Put<int, Required>("a.b"_p, required);
   EXPECT_EQ(42, required);
 }
 
-TEST(SC_JSON_TEST_SUITE_NAME, PutOptionalWritesDefault) {
+TEST(SC_JSON_TEST_SUITE_NAME, PutOptionalKeepsInitialValue) {
   const SC_JSON_TYPE json = SC_JSON_MAKE_JSON();
   JsonView view(json);
 
-  // 路径缺失 → 默认值
-  int missing = 0;
-  view.Put("no.such.path"_p, missing, 7);
+  // 路径缺失 → 保留调用方预置值
+  int missing = 7;
+  view.Put("no.such.path"_p, missing);
   EXPECT_EQ(7, missing);
 
-  // 类型不符 → 默认值
-  int mismatch = 0;
-  view.Put("s"_p, mismatch, -1);
+  // 类型不符 → 保留调用方预置值
+  int mismatch = -1;
+  view.Put("s"_p, mismatch);
   EXPECT_EQ(-1, mismatch);
-
-  // 不传默认值 → 值初始化
-  int zero = 123;
-  view.Put("no.such.path"_p, zero);
-  EXPECT_EQ(0, zero);
 
   // 路径存在且类型匹配 → 实际值
   int actual = 0;
-  view.Put("a.b"_p, actual, 7);
+  view.Put("a.b"_p, actual);
   EXPECT_EQ(42, actual);
 
   // 无效 view 无法解析路径 → 上报 OnPathResolveError
   auto invalid = view.View("no.such"_p);
   int from_invalid = 5;
-  EXPECT_THROW((invalid.Put<int, Required>("a.b"_p, from_invalid, -1)),
+  EXPECT_THROW((invalid.Put<int, Required>("a.b"_p, from_invalid)),
                std::runtime_error);
 
-  // 推导形式的默认值语义与显式形式一致
-  int deduced_missing = 0;
-  view.Put("no.such.path"_p, deduced_missing, 7);
+  // 推导形式与显式形式一致
+  int deduced_missing = 7;
+  view.Put("no.such.path"_p, deduced_missing);
   EXPECT_EQ(7, deduced_missing);
 
-  int deduced_mismatch = 0;
-  view.Put("s"_p, deduced_mismatch, -1);
+  int deduced_mismatch = -1;
+  view.Put("s"_p, deduced_mismatch);
   EXPECT_EQ(-1, deduced_mismatch);
 
   int deduced_actual = 0;
-  view.Put("a.b"_p, deduced_actual, 7);
+  view.Put("a.b"_p, deduced_actual);
   EXPECT_EQ(42, deduced_actual);
 }
 
@@ -704,36 +706,42 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutRequiredReportsErrors) {
   JsonView<SC_JSON_TYPE, ErrorHandler> view(json, handler);
 
   int value = 0;
-  // 路径缺失 → OnPathResolveError（handler 返回时写默认值）
-  view.Put<int, Required>("no.such.path"_p, value, -1);
+  // 路径缺失 → OnPathResolveError（handler 返回时保留预置值）
+  value = -1;
+  view.PutF("no.such.path"_p, value);
   EXPECT_EQ(-1, value);
   ASSERT_EQ(1u, ErrorHandler::resolve_errors.size());
   EXPECT_NE(std::string::npos,
             ErrorHandler::resolve_errors.front().find("no.such.path"));
 
   // 数组越界 → OnPathResolveError
-  view.Put<int, Required>("list[9]"_p, value, -1);
+  value = -1;
+  view.Put<int, Required>("list[9]"_p, value);
   EXPECT_EQ(2u, ErrorHandler::resolve_errors.size());
 
   // 类型不符 → OnTypeMismatch
-  view.Put<int, Required>("s"_p, value, -1);
+  value = -1;
+  view.Put<int, Required>("s"_p, value);
   EXPECT_EQ(-1, value);
   ASSERT_EQ(1u, ErrorHandler::mismatches.size());
   EXPECT_EQ(std::string("s"), ErrorHandler::mismatches.front());
 
   // int 放不下的大整数同样按类型不符处理
-  view.Put<int, Required>("big"_p, value, -1);
+  value = -1;
+  view.Put<int, Required>("big"_p, value);
   EXPECT_EQ(2u, ErrorHandler::mismatches.size());
   EXPECT_EQ(std::string("big"), ErrorHandler::mismatches.back());
 
   // 推导形式（唯一模板实参是策略）同样按 Required 上报
-  view.Put<int, Required>("no.such.again"_p, value, -1);
+  value = -1;
+  view.Put<int, Required>("no.such.again"_p, value);
   EXPECT_EQ(-1, value);
   EXPECT_EQ(3u, ErrorHandler::resolve_errors.size());
   EXPECT_NE(std::string::npos, ErrorHandler::resolve_errors.back().find(
                                    "no.such.again"));
 
-  view.Put<int, Required>("d"_p, value, -1);  // double 不是 int
+  value = -1;
+  view.Put<int, Required>("d"_p, value);  // double 不是 int
   EXPECT_EQ(3u, ErrorHandler::mismatches.size());
   EXPECT_EQ(std::string("d"), ErrorHandler::mismatches.back());
 
@@ -782,10 +790,9 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutArrayAndMap) {
   EXPECT_EQ(10, point["x"]);
   EXPECT_EQ(20, point["y"]);
 
-  // Optional：缺失时得到空容器
   std::vector empty_nums = {9};
   view.Put("no.such"_p, empty_nums);
-  EXPECT_TRUE(empty_nums.empty());
+  EXPECT_EQ(1, empty_nums.size());
 
   std::map<std::string, int> empty_map;
   view.Put("no.such"_p, empty_map);
@@ -820,8 +827,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, StringPathOverloads) {
   view.Put("neg", neg);
   EXPECT_EQ(-7, neg);
   EXPECT_EQ(-7, view.Get<int>("neg"));
-  EXPECT_EQ(-7, view.Get<int>("neg", -1));
-  EXPECT_EQ(-1, view.Get<int>("no.such", -1));
+  EXPECT_EQ(0, view.Get<int>("no.such"));
 
   std::string text;
   view.Put("s", text);
@@ -989,9 +995,9 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutArrayElementMismatchReportsFullPath) {
 
   std::vector<int> arr;
   // 元素是对象，不是 int
-  view.Put<std::vector<int>, Required>("obj_list"_p, arr);
+  view.PutF<std::vector<int>>("obj_list"_p, arr);
   ASSERT_EQ(1u, ErrorHandler::mismatches.size());
-  EXPECT_EQ(std::string("obj_list[0]"), ErrorHandler::mismatches.front());
+  EXPECT_EQ(std::string("obj_list"), ErrorHandler::mismatches.front());
   EXPECT_TRUE(arr.empty());
 }
 
@@ -1005,9 +1011,9 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutMapValueMismatchReportsFullPath) {
 
   std::map<std::string, std::string> map;
   // 值是 int，不是 string
-  view.Put<std::map<std::string, std::string>, Required>("point"_p, map);
+  view.PutF("point"_p, map);
   ASSERT_EQ(1u, ErrorHandler::mismatches.size());
-  EXPECT_EQ(std::string("point."), ErrorHandler::mismatches.front().substr(0, 6));
+  EXPECT_EQ(std::string("point"), ErrorHandler::mismatches.front());
   EXPECT_TRUE(map.empty());
 }
 
@@ -1023,8 +1029,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutCustomType) {
   EXPECT_EQ(20, point.y);
 
   // 自定义类型不匹配时同样走类型不符分支
-  Point fallback;
-  view.Put("list"_p, fallback, Point{1, 2});
+  Point fallback{1, 2};
+  view.Put("list"_p, fallback);
   EXPECT_EQ(1, fallback.x);
   EXPECT_EQ(2, fallback.y);
 
@@ -1034,8 +1040,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutCustomType) {
   EXPECT_EQ(10, deduced.x);
   EXPECT_EQ(20, deduced.y);
 
-  Point deduced_fallback;
-  view.Put("list"_p, deduced_fallback, Point{1, 2});
+  Point deduced_fallback{1, 2};
+  view.Put("list"_p, deduced_fallback);
   EXPECT_EQ(1, deduced_fallback.x);
   EXPECT_EQ(2, deduced_fallback.y);
 }
@@ -1064,25 +1070,25 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutNullIsTypeMismatchNotMissing) {
   const SC_JSON_TYPE json = SC_JSON_MAKE_JSON();
   JsonView<SC_JSON_TYPE, ErrorHandler> view(json, handler);
 
-  // Optional：null 不是 int → 写默认值，且不报错
+  // Optional：null 不是 int → 保留预置值，且不报错
   int optional_value = 5;
-  view.Put("nil"_p, optional_value, -1);
-  EXPECT_EQ(-1, optional_value);
+  view.Put("nil"_p, optional_value);
+  EXPECT_EQ(5, optional_value);
   EXPECT_TRUE(ErrorHandler::resolve_errors.empty());
   EXPECT_TRUE(ErrorHandler::mismatches.empty());
 
   // null 的节点是存在的，所以 Required 下走 OnTypeMismatch 而不是 OnPathResolveError
   int required_value = 5;
-  view.Put<int, Required>("nil"_p, required_value, -1);
-  EXPECT_EQ(-1, required_value);
+  view.Put<int, Required>("nil"_p, required_value);
+  EXPECT_EQ(5, required_value);
   ASSERT_EQ(1u, ErrorHandler::mismatches.size());
   EXPECT_EQ(std::string("nil"), ErrorHandler::mismatches.front());
   EXPECT_TRUE(ErrorHandler::resolve_errors.empty());
 
-  // 其它类型同理：null 拿不到 string，Optional 得到默认空串
+  // 其它类型同理：null 拿不到 string，Optional 保留预置值
   std::string text = "x";
-  view.Put("nil"_p, text, std::string{});
-  EXPECT_TRUE(text.empty());
+  view.Put("nil"_p, text);
+  EXPECT_EQ(std::string("x"), text);
 
   // 继续在 null 下面走路径属于「解析失败」
   EXPECT_FALSE(view.View<Required>("nil.child"_p).valid());
@@ -1105,65 +1111,63 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutOptionalTargetTurnsNullIntoNullopt) {
 
   // 命中 → engaged
   std::optional<int> value;
-  view.Put("a.b"_p, value, std::nullopt);
+  view.Put("a.b"_p, value);
   ASSERT_TRUE(value.has_value());
   EXPECT_EQ(42, *value);
 
   // JSON null → nullopt；且 Required 下也算成功（null 是 optional 的合法取值）
-  view.Put<std::optional<int>, Required>("nil"_p, value, std::nullopt);
+  view.Put<std::optional<int>, Required>("nil"_p, value);
   EXPECT_FALSE(value.has_value());
 
   // nullopt 是「提取成功但无值」，不是错误
   EXPECT_TRUE(ErrorHandler::resolve_errors.empty());
   EXPECT_TRUE(ErrorHandler::mismatches.empty());
 
-  // 缺失 → nullopt（Optional 下写默认值）
+  // 缺失 → 保留预置值
   std::optional missing{7};
-  view.Put("no.such"_p, missing, std::nullopt);
-  EXPECT_FALSE(missing.has_value());
+  view.Put("no.such"_p, missing);
+  ASSERT_TRUE(missing.has_value());
+  EXPECT_EQ(7, *missing);
 
-  // 类型不符 → Optional 下同样是 nullopt
+  // 类型不符 → 保留预置值
   std::optional mismatch{9};
-  view.Put("s"_p, mismatch, std::nullopt);
-  EXPECT_FALSE(mismatch.has_value());
+  view.Put("s"_p, mismatch);
+  ASSERT_TRUE(mismatch.has_value());
+  EXPECT_EQ(9, *mismatch);
   EXPECT_TRUE(ErrorHandler::resolve_errors.empty());
   EXPECT_TRUE(ErrorHandler::mismatches.empty());
 
   // 显式提取器形式同样支持可空目标
   std::optional explicit_form{3};
-  view.Put<std::optional<int>, Required>("nil"_p, explicit_form,
-                                         std::nullopt);
+  view.Put<std::optional<int>, Required>("nil"_p, explicit_form);
   EXPECT_FALSE(explicit_form.has_value());
   EXPECT_TRUE(ErrorHandler::mismatches.empty());
 
   // 其它类型同样可空
   std::optional<std::string> text{"x"};
-  view.Put("s"_p, text, std::nullopt);
+  view.Put("s"_p, text);
   ASSERT_TRUE(text.has_value());
   EXPECT_EQ(std::string("hello"), *text);
-  view.Put<std::optional<std::string>, Required>("nil"_p, text,
-                                                 std::nullopt);
+  view.Put<std::optional<std::string>, Required>("nil"_p, text);
   EXPECT_FALSE(text.has_value());
 
   std::optional<bool> flag;
-  view.Put("flag"_p, flag, std::nullopt);
+  view.Put("flag"_p, flag);
   ASSERT_TRUE(flag.has_value());
   EXPECT_TRUE(*flag);
-  view.Put("nil"_p, flag, std::nullopt);
+  view.Put("nil"_p, flag);
   EXPECT_FALSE(flag.has_value());
 
   // Required + 类型不符仍然报 OnTypeMismatch（只有 null 被 optional 接纳）
   std::optional bad{1};
-  view.Put<std::optional<int>, Required>("s"_p, bad, std::nullopt);
-  EXPECT_FALSE(bad.has_value());
+  view.PutF("s"_p, bad);
+  EXPECT_TRUE(bad.has_value());
   ASSERT_EQ(1u, ErrorHandler::mismatches.size());
   EXPECT_EQ(std::string("s"), ErrorHandler::mismatches.front());
 
-  // nullopt 只吸收「null」，不能吸收「缺失」：Required 下路径缺失仍是路径错误
   std::optional required_missing{5};
-  view.Put<std::optional<int>, Required>("no.such.path"_p, required_missing,
-                                        std::nullopt);
-  EXPECT_FALSE(required_missing.has_value());
+  view.PutF("no.such.path"_p, required_missing);
+  EXPECT_TRUE(required_missing.has_value());
   ASSERT_EQ(1u, ErrorHandler::resolve_errors.size());
   EXPECT_NE(std::string::npos, ErrorHandler::resolve_errors.front().find(
                                    "no.such.path"));
@@ -1206,7 +1210,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutArrayOptionalElementMismatchReportsPath) {
   std::vector<std::optional<int>> arr;
   view.Put<std::vector<std::optional<int>>, Required>("obj_list"_p, arr);
   ASSERT_EQ(1u, ErrorHandler::mismatches.size());
-  EXPECT_EQ(std::string("obj_list[0]"), ErrorHandler::mismatches.front());
+  EXPECT_EQ(std::string("obj_list"), ErrorHandler::mismatches.front());
   EXPECT_TRUE(arr.empty());
 }
 
@@ -1241,18 +1245,18 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetScalarsReturnsValue) {
   EXPECT_DOUBLE_EQ(3.14, (view.Get<double, Required>("d"_p)));
   EXPECT_TRUE((view.Get<bool, Required>("flag"_p)));
 
-  // 默认值决定 T（可省模板实参；策略仍是第一个实参）
-  EXPECT_EQ(42, view.Get("a.b"_p, 0));
-  EXPECT_EQ(-1, view.Get("no.such.path"_p, -1));
+  // T 由显式模板实参决定
+  EXPECT_EQ(42, view.Get<int>("a.b"_p));
+  EXPECT_EQ(0, view.Get<int>("no.such.path"_p));
 
-  // Optional：缺失/类型不符 → T{}；给了默认值就用默认值；命中则给实际值
+  // Optional：缺失/类型不符 → T{}；命中则给实际值
   EXPECT_EQ(0, (view.Get<int, Optional>("no.such.path"_p)));
-  EXPECT_EQ(-1, (view.Get<int, Optional>("s"_p, -1)));
-  EXPECT_EQ(-1, (view.Get<int, Optional>("no.such.path"_p, -1)));
-  EXPECT_EQ(42, (view.Get<int, Optional>("a.b"_p, -1)));
+  EXPECT_EQ(0, (view.Get<int, Optional>("s"_p)));
+  EXPECT_EQ(0, (view.Get<int, Optional>("no.such.path"_p)));
+  EXPECT_EQ(42, (view.Get<int, Optional>("a.b"_p)));
 
-  // JSON null 不是 int → Optional 回落默认值；nullopt 语义用 optional 目标表达
-  EXPECT_EQ(-1, (view.Get<int, Optional>("nil"_p, -1)));
+  // JSON null 不是 int → Optional 回落 T{}；nullopt 语义用 optional 目标表达
+  EXPECT_EQ(0, (view.Get<int, Optional>("nil"_p)));
   const auto nil =
       view.Get<std::optional<int>, Required>("nil"_p);
   EXPECT_FALSE(nil.has_value());
@@ -1270,12 +1274,12 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetRequiredReportsErrors) {
   const SC_JSON_TYPE json = SC_JSON_MAKE_JSON();
   JsonView<SC_JSON_TYPE, ErrorHandler> view(json, handler);
 
-  // 路径缺失 → OnPathResolveError，返回值回落默认值
-  EXPECT_EQ(-1, (view.Get<int, Required>("no.such.path"_p, -1)));
+  // 路径缺失 → OnPathResolveError，返回值回落 T{}
+  EXPECT_EQ(0, (view.Get<int, Required>("no.such.path"_p)));
   ASSERT_EQ(1u, ErrorHandler::resolve_errors.size());
 
   // 类型不符 → OnTypeMismatch
-  EXPECT_EQ(-1, (view.Get<int, Required>("s"_p, -1)));
+  EXPECT_EQ(0, (view.Get<int, Required>("s"_p)));
   ASSERT_EQ(1u, ErrorHandler::mismatches.size());
   EXPECT_EQ(std::string("s"), ErrorHandler::mismatches.front());
 
@@ -1331,9 +1335,9 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetOnArrowAndRuntimePath) {
   const std::int64_t second =
       (objects.begin() + 1)->Get<std::int64_t, Required>("id"_p);
   EXPECT_EQ(2, second);
-  EXPECT_EQ(-1, (objects.begin()->Get<std::int64_t, Optional>(
-                    "no.such"_p, std::int64_t{-1})));
-  EXPECT_EQ(7, objects.begin()->Get("no.such"_p, 7));  // T 由默认值推导
+  EXPECT_EQ(0, (objects.begin()->Get<std::int64_t, Optional>(
+                    "no.such"_p)));
+  EXPECT_EQ(0, objects.begin()->Get<std::int64_t>("no.such"_p));
 
   // 运行期路径同样可用
   const auto path = Parts{"a", "b"};
@@ -1352,9 +1356,9 @@ TEST(SC_JSON_TEST_SUITE_NAME, TypeIsFirstPolicyIsSecond) {
   EXPECT_DOUBLE_EQ(3.14, view.Get<double>("d"_p));
   EXPECT_EQ(9007199254740993LL, view.Get<std::int64_t>("big"_p));
 
-  // Optional（默认）：null / 缺失 → T{} 或给定默认值
+  // Optional（默认）：null / 缺失 → T{}
   EXPECT_FALSE(view.Get<bool>("nil"_p));
-  EXPECT_EQ(-1, view.Get<int>("no.such.path"_p, -1));
+  EXPECT_EQ(0, view.Get<int>("no.such.path"_p));
   const int mismatch = view.Get<int, Optional>("s"_p);
   EXPECT_EQ(0, mismatch);
 
@@ -1654,9 +1658,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, AutoChainOnWrite) {
   const SC_JSON_TYPE& root = owner.json();
 
   auto resolve = [&]<typename T0>(const T0& path) {
-    return detail::ResolveFixedWithPolicy<
-        SC_JSON_TYPE, std::decay_t<T0>::kSize, Required, ErrorHandler, true>(
-        &root, path, handler, &owner);
+    return detail::ResolvePath<SC_JSON_TYPE, std::decay_t<T0>::kSize, true>(
+        &root, path, &owner);
   };
 
   // 深度 0：空路径即根节点

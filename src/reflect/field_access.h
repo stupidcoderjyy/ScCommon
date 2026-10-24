@@ -36,7 +36,7 @@ struct IsReflectable<T, true> : std::bool_constant<(FieldCount<T>() > 0)> {};
 }  // namespace detail
 
 template <typename T>
-inline constexpr bool reflectable_v = detail::IsReflectable<T>::value;
+inline constexpr bool is_reflectable_v = detail::IsReflectable<T>::value;
 
 template <std::size_t I, typename T>
 consteval std::string_view FieldName() noexcept {
@@ -62,7 +62,7 @@ consteval auto MakeFieldInfos(std::index_sequence<I...>) {
 template <typename T>
 struct Descriptor {
   static constexpr auto fields() {
-    static_assert(reflectable_v<T>,
+    static_assert(is_reflectable_v<T>,
                   "reflect: only non-empty aggregate types are reflectable "
                   "(no base classes, private members, bit-fields or unions)");
     return detail::MakeFieldInfos<T>(
@@ -85,7 +85,7 @@ consteval std::size_t FindFieldIndex(std::index_sequence<I...>) {
 
 template <common::FixedString S, typename T>
 consteval auto GetFieldInfo() {
-  static_assert(reflectable_v<T>,
+  static_assert(is_reflectable_v<T>,
                 "reflect: only non-empty aggregate types are reflectable "
                 "(no base classes, private members, bit-fields or unions)");
   constexpr auto n = FieldCount<T>();
@@ -96,7 +96,7 @@ consteval auto GetFieldInfo() {
 
 template <std::size_t I, typename T>
 consteval auto GetFieldInfo() {
-  static_assert(reflectable_v<T>,
+  static_assert(is_reflectable_v<T>,
                 "reflect: only non-empty aggregate types are reflectable "
                 "(no base classes, private members, bit-fields or unions)");
   static_assert(I < FieldCount<T>(), "reflect: index out of range");

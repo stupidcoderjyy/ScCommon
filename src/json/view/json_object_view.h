@@ -88,14 +88,16 @@ JsonObjectView<Json, E> JsonView<Json, E>::ViewObject(
   if (!valid()) {
     return JsonObjectView<Json, E>{};
   }
-  const Json* node = detail::ResolveFixedWithPolicy<Json, N, Policy>(
-      json_, path, error_handler());
+  const Json* node = detail::ResolvePath<Json, N>(json_, path);
   if (!node) {
+    if constexpr (std::is_same_v<Policy, Required>) {
+      error_handler().OnPathResolveError(detail::PathString(path), {});
+    }
     return JsonObjectView<Json, E>{};
   }
   if (!JsonTraits<Json>::IsObject(*node)) {
     if constexpr (std::is_same_v<Policy, Required>) {
-      error_handler().OnTypeMismatch(detail::PathString(path));
+      error_handler().OnTypeMismatch(detail::PathString(path), {});
     }
     return JsonObjectView<Json, E>{};
   }

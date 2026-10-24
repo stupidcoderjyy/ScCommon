@@ -59,6 +59,30 @@ struct is_map<T, std::void_t<typename T::key_type, typename T::mapped_type>>
 template <typename T>
 inline constexpr bool is_map_v = is_map<T>::value;
 
+template <typename, typename = void>
+struct IsList : std::false_type {};
+
+template <typename T>
+struct IsList<
+    T, std::void_t<typename T::value_type,
+                   decltype(std::declval<T&>().resize(std::size_t{})),
+                   decltype(std::declval<T&>()[std::size_t{}])>>
+    : std::bool_constant<
+          is_sequence_v<T> &&
+          std::is_same_v<decltype(std::declval<T&>()[std::size_t{}]),
+                         typename T::value_type&>> {};
+
+template <typename T>
+inline constexpr bool is_list_v = IsList<T>::value;
+
+template <typename T>
+inline constexpr bool is_large_object_v =
+    reflect::is_reflectable_v<T> || detail::is_sequence_v<T> ||
+      detail::is_map_v<T>;
+
+template <typename T>
+inline constexpr bool is_self_accessible_v = reflect::is_reflectable_v<T> || is_map_v<T>;
+
 }  // namespace detail
 
 template <typename Json, typename T>

@@ -90,23 +90,16 @@ const Json* Step(const Json* node, std::string_view token,
   return &JsonTraits<Json>::GetArrayElement(*node, index);
 }
 
-template <typename Json, std::size_t N, typename ExistencePolicy,
-          JsonErrorHandler E, bool kCreateOnMissing = false>
-Json* ResolveFixedWithPolicy(const Json* cur, const Parts<N>& path, E& handler,
-                             JsonOwnerStorage<Json>* owner = nullptr) {
-  constexpr auto required = std::is_same_v<ExistencePolicy, Required>;
-  constexpr auto create = kCreateOnMissing;
+template <typename Json, std::size_t N, bool kCreateOnMissing = false>
+Json* ResolvePath(const Json* cur, const Parts<N>& path,
+                  JsonOwnerStorage<Json>* owner = nullptr) {
   Json* node = const_cast<Json*>(cur);
   [&]<std::size_t... I>(std::index_sequence<I...>) {
-    ((node = const_cast<Json*>(Step<Json, create>(node, path[I], owner))), ...);
+    ((node = const_cast<Json*>(
+          Step<Json, kCreateOnMissing>(node, path[I], owner))),
+     ...);
   }(std::make_index_sequence<N>{});
-  if (node) {
-    return node;
-  }
-  if constexpr (required) {
-    handler.OnPathResolveError(PathString(path));
-  }
-  return nullptr;
+  return node;
 }
 
 }  // namespace sc::json::detail

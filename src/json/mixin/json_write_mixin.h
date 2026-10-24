@@ -25,7 +25,7 @@ namespace detail {
 template <typename Json, typename T>
 inline constexpr bool self_writable_v =
     std::is_base_of_v<JsonOwnerStorage<Json>, std::remove_cvref_t<T>> ||
-    reflect::reflectable_v<std::remove_cvref_t<T>> ||
+    reflect::is_reflectable_v<std::remove_cvref_t<T>> ||
     is_map_v<std::remove_cvref_t<T>>;
 
 }  // namespace detail
@@ -113,38 +113,40 @@ class JsonWriteMixin {
     if constexpr (N == 1) {
       return root;
     } else {
-      using Handler = std::remove_reference_t<decltype(self().error_handler())>;
-      return detail::ResolveFixedWithPolicy<Json, N - 1, Policy, Handler,
-                                            kCreate>(
-          root, path.template Sub<0, N - 1>(), self().error_handler(), owner);
+      Json* parent = detail::ResolvePath<Json, N - 1, kCreate>(
+          root, path.template Sub<0, N - 1>(), owner);
+      if (!parent) {
+        PathError<Policy>(path);
+      }
+      return parent;
     }
   }
 
   template <AccessPolicy Policy, std::size_t N>
   void PathError(const Parts<N>& path) {
     if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnPathResolveError(detail::PathString(path));
+      self().error_handler().OnPathResolveError(detail::PathString(path), {});
     }
   }
 
   template <AccessPolicy Policy, std::size_t N>
   void TypeError(const Parts<N>& path) {
     if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnTypeMismatch(detail::PathString(path));
+      self().error_handler().OnTypeMismatch(detail::PathString(path), {});
     }
   }
 
   template <AccessPolicy Policy>
   void PathError(std::string_view path) {
     if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnPathResolveError(path);
+      self().error_handler().OnPathResolveError(path, {});
     }
   }
 
   template <AccessPolicy Policy>
   void TypeError(std::string_view path) {
     if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnTypeMismatch(path);
+      self().error_handler().OnTypeMismatch(path, {});
     }
   }
 
@@ -166,7 +168,7 @@ class JsonWriteMixin {
 
   template <AccessPolicy Policy, typename T>
   bool WriteValue(const Json& parent, std::string_view name, const T& value) {
-    if constexpr (reflect::reflectable_v<T>) {
+    if constexpr (reflect::is_reflectable_v<T>) {
       Json* child = JsonTraits<Json>::AddChild(*self().owner(), parent, name);
       return child != nullptr && WriteFields<Policy>(*child, value);
     } else if constexpr (detail::is_sequence_v<T>) {
@@ -204,7 +206,7 @@ class JsonWriteMixin {
 
   template <AccessPolicy Policy, typename T>
   bool WriteElement(Json& array, const T& value) {
-    if constexpr (reflect::reflectable_v<T>) {
+    if constexpr (reflect::is_reflectable_v<T>) {
       Json* child = JsonTraits<Json>::AppendObject(*self().owner(), array);
       return child != nullptr && WriteFields<Policy>(*child, value);
     } else {
@@ -256,7 +258,7 @@ class JsonWriteMixin {
       }
     } else {
       ClearObject(*owner, root);
-      if constexpr (reflect::reflectable_v<U>) {
+      if constexpr (reflect::is_reflectable_v<U>) {
         if (!WriteFields<Policy>(root, value)) {
           TypeError<Policy>(std::string_view{});
         }

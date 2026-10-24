@@ -10,17 +10,16 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <format>
 
 namespace sc::json {
 
 struct DefaultJsonErrorHandler {
-  static void OnPathResolveError(std::string_view path) {
-    throw std::runtime_error("sc::json: failed to resolve path '" +
-                             std::string(path) + "'");
+  static void OnPathResolveError(std::string_view path, std::string_view reason) {
+    throw std::runtime_error(std::format("sc::json: failed to resolve path '{}': {}", path, reason));
   }
-  static void OnTypeMismatch(std::string_view path) {
-    throw std::runtime_error("sc::json: type mismatch at path '" +
-                             std::string(path) + "'");
+  static void OnTypeMismatch(std::string_view path, std::string_view reason) {
+    throw std::runtime_error(std::format("sc::json: type mismatch at path '{}': {}", path, reason));
   }
   static void OnJsonParseError(std::string_view reason) {
     throw std::runtime_error("sc::json: invalid json: " + std::string(reason));
@@ -28,8 +27,8 @@ struct DefaultJsonErrorHandler {
 };
 
 struct EmptyJsonErrorHandler {
-  static void OnPathResolveError(std::string_view) {}
-  static void OnTypeMismatch(std::string_view) {}
+  static void OnPathResolveError(std::string_view, std::string_view) {}
+  static void OnTypeMismatch(std::string_view, std::string_view) {}
   static void OnJsonParseError(std::string_view) {}
 };
 
@@ -42,11 +41,11 @@ inline constexpr int kJsonParseError = -2002;
 }  // namespace ec
 
 struct ErrorCodeJsonErrorHandler {
-  void OnPathResolveError(std::string_view) {
+  void OnPathResolveError(std::string_view, std::string_view) {
     code_ = next_ec_ == 0 ? ec::kPathResolveError : next_ec_;
     next_ec_ = 0;
   }
-  void OnTypeMismatch(std::string_view) {
+  void OnTypeMismatch(std::string_view, std::string_view) {
     code_ = next_ec_ == 0 ? ec::kTypeMismatch : next_ec_;
     next_ec_ = 0;
   }
@@ -87,8 +86,8 @@ concept JsonErrorHandler =
     std::default_initializable<T> &&
     requires(T& handler, std::string_view msg, std::string_view path,
              std::string_view reason) {
-      handler.OnPathResolveError(msg);
-      handler.OnTypeMismatch(path);
+      handler.OnPathResolveError(msg, reason);
+      handler.OnTypeMismatch(path, reason);
       handler.OnJsonParseError(reason);
     };
 

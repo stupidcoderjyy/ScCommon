@@ -63,8 +63,10 @@ class JsonView : public JsonTraitsMixin<JsonView<Json, E>, Json>,
     if (!valid()) {
       return JsonView{};
     }
-    const Json* node = detail::ResolveFixedWithPolicy<Json, N, Policy>(
-        json_, path, error_handler());
+    const Json* node = detail::ResolvePath<Json, N>(json_, path);
+    if (!node && std::is_same_v<Policy, Required>) {
+      error_handler().OnPathResolveError(detail::PathString(path), {});
+    }
     return node ? JsonView{*node, error_handler()} : JsonView{};
   }
 
