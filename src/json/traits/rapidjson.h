@@ -224,9 +224,17 @@ struct JsonAccessTraits<rapidjson::Value> {
            std::memcmp(name + 8, data + 8, size - 16) == 0;
   }
 
-  static const Json* TryGetChild(const Json& json, std::string_view key) {
-    if (!json.IsObject()) [[unlikely]] {
-      return nullptr;
+  template <bool kKnownObject = false>
+#if defined(_MSC_VER)
+  __forceinline
+#else
+  inline
+#endif
+      static const Json* TryGetChild(const Json& json, std::string_view key) {
+    if constexpr (!kKnownObject) {
+      if (!json.IsObject()) [[unlikely]] {
+        return nullptr;
+      }
     }
     const auto begin = json.MemberBegin();
     const auto end = json.MemberEnd();
@@ -376,36 +384,37 @@ struct JsonWriteTraits<rapidjson::Value> {
   static Json* AddInt(JsonOwnerStorage<Json>& owner, const Json& parent,
                       std::string_view name, int value) noexcept {
     return AddValue(owner, parent, name,
-                    [value](Json& node) { node.SetInt(value); });
+                    [value](Json& node) noexcept { node.SetInt(value); });
   }
   static Json* AddUint(JsonOwnerStorage<Json>& owner, const Json& parent,
                        std::string_view name, unsigned int value) noexcept {
     return AddValue(owner, parent, name,
-                    [value](Json& node) { node.SetUint(value); });
+                    [value](Json& node) noexcept { node.SetUint(value); });
   }
   static Json* AddInt64(JsonOwnerStorage<Json>& owner, const Json& parent,
                         std::string_view name, std::int64_t value) noexcept {
     return AddValue(owner, parent, name,
-                    [value](Json& node) { node.SetInt64(value); });
+                    [value](Json& node) noexcept { node.SetInt64(value); });
   }
   static Json* AddUint64(JsonOwnerStorage<Json>& owner, const Json& parent,
                          std::string_view name, std::uint64_t value) noexcept {
     return AddValue(owner, parent, name,
-                    [value](Json& node) { node.SetUint64(value); });
+                    [value](Json& node) noexcept { node.SetUint64(value); });
   }
   static Json* AddDouble(JsonOwnerStorage<Json>& owner, const Json& parent,
                          std::string_view name, double value) noexcept {
     return AddValue(owner, parent, name,
-                    [value](Json& node) { node.SetDouble(value); });
+                    [value](Json& node) noexcept { node.SetDouble(value); });
   }
   static Json* AddBool(JsonOwnerStorage<Json>& owner, const Json& parent,
                        std::string_view name, bool value) noexcept {
     return AddValue(owner, parent, name,
-                    [value](Json& node) { node.SetBool(value); });
+                    [value](Json& node) noexcept { node.SetBool(value); });
   }
   static Json* AddNull(JsonOwnerStorage<Json>& owner, const Json& parent,
                        std::string_view name) noexcept {
-    return AddValue(owner, parent, name, [](Json& node) { node.SetNull(); });
+    return AddValue(owner, parent, name,
+                    [](Json& node) noexcept { node.SetNull(); });
   }
   static Json* AddString(JsonOwnerStorage<Json>& owner, const Json& parent,
                          std::string_view name,
@@ -453,19 +462,35 @@ struct JsonWriteTraits<rapidjson::Value> {
 
  private:
   template <typename Setter>
+#if defined(_MSC_VER)
+  __forceinline
+#else
+  inline
+#endif
   static Json* AddValue(JsonOwnerStorage<Json>& owner, const Json& parent,
                         std::string_view name, Setter setter) noexcept {
+    if (!parent.IsObject()) [[unlikely]] {
+      return nullptr;
+    }
+    auto& node = const_cast<Json&>(parent);
+    if (const Json* found =
+            JsonAccessTraits<Json>::template TryGetChild<true>(parent,
+                                                               name))
+        [[likely]] {
+      auto* value = const_cast<Json*>(found);
+      if constexpr (noexcept(setter(*value))) {
+        setter(*value);
+        return value;
+      } else {
+        try {
+          setter(*value);
+          return value;
+        } catch (...) {
+          return nullptr;
+        }
+      }
+    }
     try {
-      if (!parent.IsObject()) {
-        return nullptr;
-      }
-      auto& node = const_cast<Json&>(parent);
-      const rapidjson::Value key(rapidjson::StringRef(
-          name.data(), static_cast<rapidjson::SizeType>(name.size())));
-      if (auto it = node.FindMember(key); it != node.MemberEnd()) {
-        setter(it->value);
-        return &it->value;
-      }
       Json child;
       setter(child);
       node.AddMember(

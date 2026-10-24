@@ -44,12 +44,22 @@ class JsonWriteMixin {
       } else {
         PathError<Policy>(path);
       }
-    } else if (Json* parent = Parent<Policy, true>(path); parent) {
-      if constexpr (std::is_base_of_v<OwnerType, std::remove_cvref_t<T>>) {
-        WriteOwner<Policy>(*self().owner(), *parent, path,
-                           std::forward<T>(value));
-      } else if (!WriteValue<Policy>(*parent, path[N - 1], value)) {
-        TypeError<Policy>(path);
+    } else {
+      Json* parent = nullptr;
+      if (self().owner()) [[likely]] {
+        if constexpr (N == 1) {
+          parent = const_cast<Json*>(self().node());
+        } else {
+          parent = Parent<Policy, true>(path);
+        }
+      }
+      if (parent) [[likely]] {
+        if constexpr (std::is_base_of_v<OwnerType, std::remove_cvref_t<T>>) {
+          WriteOwner<Policy>(*self().owner(), *parent, path,
+                             std::forward<T>(value));
+        } else if (!WriteValue<Policy>(*parent, path[N - 1], value)) {
+          TypeError<Policy>(path);
+        }
       }
     }
   }
@@ -83,7 +93,11 @@ class JsonWriteMixin {
 
     template <typename T>
     Proxy& operator=(T&& value) {
-      writer_->template Set<Policy>(path_, std::forward<T>(value));
+      if constexpr (N == 1) {
+        writer_->template SetKey<Policy>(path_[0], std::forward<T>(value));
+      } else {
+        writer_->template Set<Policy>(path_, std::forward<T>(value));
+      }
       return *this;
     }
 
@@ -104,6 +118,30 @@ class JsonWriteMixin {
 
  private:
   Self& self() noexcept { return static_cast<Self&>(*this); }
+
+  template <AccessPolicy Policy, typename T>
+#if defined(_MSC_VER)
+  __forceinline
+#else
+  inline
+#endif
+  void SetKey(std::string_view name, T&& value) {
+    auto* owner = self().owner();
+    if (!owner) {
+      return;
+    }
+    const auto* base = static_cast<const Json*>(&owner->json());
+    auto* root = const_cast<Json*>(base);
+    if constexpr (std::is_base_of_v<OwnerType, std::remove_cvref_t<T>>) {
+      Json* child = JsonTraits<Json>::AddChild(*owner, *root, name);
+      if (!child ||
+          !Transfer(*owner, *child, std::forward<T>(value))) {
+        TypeError<Policy>(name);
+      }
+    } else if (!WriteValue<Policy>(*root, name, value)) {
+      TypeError<Policy>(name);
+    }
+  }
 
   template <AccessPolicy Policy, bool kCreate, std::size_t N>
   Json* Parent(const Parts<N>& path) {

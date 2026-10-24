@@ -14,10 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "json/json_array_writer.h"
-#include "json/json_owner.h"
-#include "json/json_traits.h"
-#include "json/json_writer.h"
+#include "json/json.hpp"
 
 using namespace sc::json;
 

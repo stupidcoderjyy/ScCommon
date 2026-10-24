@@ -186,15 +186,12 @@ SC_BENCH_REGISTER(SC_BENCH_NAME(AccessArrayNative));
 
 static void SC_BENCH_NAME(AccessArrayLongOurs)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
-  JsonView<SC_BENCH_TYPE> view(json);
+  JsonView view(json);
   for (auto _ : state) {
-    auto copied =
-        view.Get<std::vector<std::int64_t>, Required>("long_list"_p);
     std::int64_t sum = 0;
-    for (const auto value : copied) {
-      sum += value;
+    for (auto val : view.ViewArray("long_list"_p)) {
+      sum += val.GetInt();
     }
-    benchmark::DoNotOptimize(copied);
     benchmark::DoNotOptimize(sum);
   }
 }
@@ -215,16 +212,13 @@ SC_BENCH_REGISTER(SC_BENCH_NAME(AccessArrayLongNative));
 
 static void SC_BENCH_NAME(AccessObjectOurs)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
-  JsonView<SC_BENCH_TYPE> view(json);
+  JsonView view(json);
   for (auto _ : state) {
-    auto copied = view.Get<std::map<std::string, std::int64_t>, Required>(
-        "obj"_p);
     std::int64_t sum = 0;
-    for (auto&& [key, value] : view.ViewObject<Required>("obj"_p)) {
+    for (const auto& [key, value] : view.ViewObject<Required>("obj"_p)) {
       sum += value.GetInt64();
       sum += static_cast<std::int64_t>(key.size());
     }
-    benchmark::DoNotOptimize(copied);
     benchmark::DoNotOptimize(sum);
   }
 }
@@ -232,9 +226,7 @@ static void SC_BENCH_NAME(AccessObjectOurs)(benchmark::State& state) {
 static void SC_BENCH_NAME(AccessObjectNative)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   for (auto _ : state) {
-    auto copied = SC_BENCH_NATIVE_OBJECT_MAP(json);
     const std::int64_t sum = SC_BENCH_NATIVE_OBJECT_SUM(json);
-    benchmark::DoNotOptimize(copied);
     benchmark::DoNotOptimize(sum);
   }
 }
