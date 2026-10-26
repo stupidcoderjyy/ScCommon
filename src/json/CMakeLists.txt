@@ -17,6 +17,7 @@ target_include_directories(${TARGET} INTERFACE
 target_link_libraries(${TARGET} INTERFACE
     jsoncpp_static
     sc::reflect
+    sc::stringify
     sc::common
     sc::compile_options
 )

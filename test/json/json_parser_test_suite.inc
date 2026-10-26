@@ -1788,6 +1788,24 @@ TEST(SC_JSON_TEST_SUITE_NAME, WriterAssignByPath) {
                    *JsonTraits<SC_JSON_TYPE>::TryGetChild(*created, "deep")));
 }
 
+TEST(SC_JSON_TEST_SUITE_NAME, WriterStringifiesNonStringMapKeys) {
+  JsonOwner<SC_JSON_TYPE> owner(std::string_view(R"({})"));
+  JsonWriter<SC_JSON_TYPE> writer(owner);
+
+  writer.Set<Required>(""_p, std::map<int, int>{{7, 77}});
+  writer.Set("numeric", std::map<int, std::string>{{2, "two"}, {-1, "minus"}});
+  writer.Set("named", std::map<std::string, int>{{"alpha", 1}});
+  writer.Set("pairs",
+             std::map<std::pair<int, int>, std::string>{{{3, 4}, "pair"}});
+
+  JsonView<SC_JSON_TYPE> view(owner);
+  EXPECT_EQ(std::string("two"), view.Get<std::string>("numeric.2"_p));
+  EXPECT_EQ(std::string("minus"), view.Get<std::string>("numeric.-1"_p));
+  EXPECT_EQ(1, view.Get<int>("named.alpha"_p));
+  EXPECT_EQ(std::string("pair"), view.Get<std::string>("pairs.(3, 4)"_p));
+  EXPECT_EQ(77, view.Get<int>("7"_p));
+}
+
 TEST(SC_JSON_TEST_SUITE_NAME, WriterRemoveByPath) {
   JsonOwner<SC_JSON_TYPE> owner(
       std::string_view(R"({"a":{"x":1,"y":2},"list":[1,2],"scalar":7})"));

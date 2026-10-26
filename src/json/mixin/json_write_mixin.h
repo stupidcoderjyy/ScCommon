@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../../reflect/pfr.hpp"
+#include "../../stringify/stringify.hpp"
 #include "../json_owner.h"
 #include "../json_traits.h"
 #include "../util/json_detail.h"
@@ -27,6 +28,10 @@ inline constexpr bool self_writable_v =
     std::is_base_of_v<JsonOwnerStorage<Json>, std::remove_cvref_t<T>> ||
     reflect::is_reflectable_v<std::remove_cvref_t<T>> ||
     is_map_v<std::remove_cvref_t<T>>;
+
+template <typename Key>
+inline constexpr bool is_string_key_v =
+    std::is_convertible_v<const std::remove_cvref_t<Key>&, std::string_view>;
 
 }  // namespace detail
 
@@ -220,16 +225,8 @@ class JsonWriteMixin {
       }
       return true;
     } else if constexpr (detail::is_map_v<T>) {
-      Json* child = JsonTraits<Json>::AddChild(*self().owner(), parent, name);
-      if (child == nullptr) {
-        return false;
-      }
-      for (const auto& [key, mapped] : value) {
-        if (!WriteValue<Policy>(*child, key, mapped)) {
-          return false;
-        }
-      }
-      return true;
+      auto* child = JsonTraits<Json>::AddChild(*self().owner(), parent, name);
+      return child && WriteMapEntries<Policy>(*child, value);
     } else if constexpr (detail::is_optional_v<T>) {
       if (!value.has_value()) {
         return JsonTraits<Json>::AddNull(*self().owner(), parent, name) !=
@@ -239,6 +236,22 @@ class JsonWriteMixin {
     } else {
       return Injector<Json, T>::Inject(*self().owner(), parent, name, value);
     }
+  }
+
+  template <AccessPolicy Policy, typename T>
+  bool WriteMapEntries(Json& target, const T& value) {
+    for (const auto& [key, mapped] : value) {
+      if constexpr (detail::is_string_key_v<decltype(key)>) {
+        if (!WriteValue<Policy>(target, key, mapped)) {
+          return false;
+        }
+      } else {
+        if (!WriteValue<Policy>(target, stringify::ToString(key), mapped)) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   template <AccessPolicy Policy, typename T>
@@ -300,11 +313,8 @@ class JsonWriteMixin {
           TypeError<Policy>(std::string_view{});
         }
       } else if constexpr (detail::is_map_v<U>) {
-        for (const auto& [key, mapped] : value) {
-          if (!WriteValue<Policy>(root, key, mapped)) {
-            TypeError<Policy>(key);
-            return;
-          }
+        if (!WriteMapEntries<Policy>(root, value)) {
+          TypeError<Policy>(std::string_view{});
         }
       }
     }

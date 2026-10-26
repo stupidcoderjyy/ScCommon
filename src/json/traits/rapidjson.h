@@ -489,10 +489,10 @@ struct JsonWriteTraits<rapidjson::Value> {
     try {
       Json child;
       setter(child);
-      node.AddMember(
-          rapidjson::StringRef(name.data(),
-                               static_cast<rapidjson::SizeType>(name.size())),
-          child, owner.GetAllocator());
+      Json key;
+      key.SetString(name.data(), static_cast<rapidjson::SizeType>(name.size()),
+                    owner.GetAllocator());
+      node.AddMember(key, child, owner.GetAllocator());
       return &(--node.MemberEnd())->value;
     } catch (...) {
       return nullptr;

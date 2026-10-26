@@ -22,6 +22,7 @@ install(DIRECTORY
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common
     ${CMAKE_CURRENT_SOURCE_DIR}/src/json
     ${CMAKE_CURRENT_SOURCE_DIR}/src/reflect
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/stringify
     DESTINATION include
     FILES_MATCHING
     PATTERN "*.h"

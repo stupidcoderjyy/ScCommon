@@ -20,6 +20,7 @@ target_compile_definitions(${TARGET} INTERFACE
     $<$<CONFIG:Release>:NDEBUG>
 )
 
+add_subdirectory(stringify)
 add_subdirectory(json)
 add_subdirectory(reflect)
 add_subdirectory(common)
