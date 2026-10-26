@@ -233,11 +233,6 @@ struct JsonWriteTraits<Json::Value> {
     }
   }
 
-  static void EmptyArray(JsonOwnerStorage<::Json::Value>&,
-                         ::Json::Value& node) noexcept {
-    node = ::Json::Value(::Json::arrayValue);
-  }
-
   static void EmptyObject(JsonOwnerStorage<::Json::Value>&,
                           ::Json::Value& node) noexcept {
     node = ::Json::Value(::Json::objectValue);

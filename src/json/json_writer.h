@@ -36,9 +36,6 @@ class JsonWriter : public JsonWriteMixin<JsonWriter<Json, E>, Json> {
   [[nodiscard]] E& error_handler() const noexcept { return *handler_; }
 
   template <AccessPolicy Policy = Optional, std::size_t N>
-  JsonArrayWriter<Json, E> ArrayWriter(const Parts<N>& path);
-
-  template <AccessPolicy Policy = Optional, std::size_t N>
   JsonSubWriter<Json, E> SubWriter(const Parts<N>& path);
 
  private:

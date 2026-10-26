@@ -924,44 +924,22 @@ TEST(SC_JSON_TEST_SUITE_NAME, WriterCreatesNestedPathBySubscript) {
   EXPECT_DOUBLE_EQ(1.2, view.Get<double>("a.c"_p));
 }
 
-TEST(SC_JSON_TEST_SUITE_NAME, ArrayWriterAndSubWriter) {
+TEST(SC_JSON_TEST_SUITE_NAME, SubWriterWrites) {
   JsonOwner<SC_JSON_TYPE> owner;
   JsonWriter<SC_JSON_TYPE> writer(owner);
 
-  auto array = writer.ArrayWriter<Optional>("a.b"_p);
-  ASSERT_TRUE(array.valid());
-  array.Write()["x"_p] = 1;
-  array.Shift();
-  array.Write()["x"_p] = 2;
-
-  JsonView view(owner);
-  EXPECT_EQ(1, view.Get<int>("a.b[0].x"_p));
-  EXPECT_EQ(2, view.Get<int>("a.b[1].x"_p));
-
-  auto single = writer.ArrayWriter<Optional>("one"_p);
-  ASSERT_TRUE(single.valid());
-  single.Write()["v"_p] = 1;
-  single.Reset();
-  single.Write()["v"_p] = 2;
-  EXPECT_EQ(2, view.Get<int>("one[0].v"_p));
-
-  EXPECT_THROW((void)writer.ArrayWriter<Required>("missing"_p),
-               std::runtime_error);
-
   auto sub = writer.SubWriter<Optional>("sub"_p);
+  ASSERT_TRUE(sub.valid());
   sub["y"_p] = 9;
+  JsonView view(owner);
   EXPECT_EQ(9, view.Get<int>("sub.y"_p));
 
-  auto iter = writer.ArrayWriter<Optional>("it"_p);
-  (*iter)["v"_p] = 1;
-  (++iter)["v"_p] = 2;
-  auto before_shift = iter++;
-  EXPECT_TRUE(before_shift.valid());
-  JsonView iter_view(owner);
-  EXPECT_EQ(1, iter_view.Get<int>("it[0].v"_p));
-  EXPECT_EQ(2, iter_view.Get<int>("it[1].v"_p));
+  auto existing = writer.SubWriter<Required>("sub"_p);
+  ASSERT_TRUE(existing.valid());
+  existing["z"_p] = 10;
+  EXPECT_EQ(10, view.Get<int>("sub.z"_p));
 
-  EXPECT_THROW((void)writer.SubWriter<Required>("missing2"_p),
+  EXPECT_THROW((void)writer.SubWriter<Required>("missing"_p),
                std::runtime_error);
 }
 

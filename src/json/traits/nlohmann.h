@@ -291,10 +291,6 @@ struct JsonWriteTraits<nlohmann::json> {
     }
   }
 
-  static void EmptyArray(JsonOwnerStorage<Json>&, Json& node) noexcept {
-    node = Json::array();
-  }
-
   static void EmptyObject(JsonOwnerStorage<Json>&, Json& node) noexcept {
     node = Json::object();
   }

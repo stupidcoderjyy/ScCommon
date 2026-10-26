@@ -127,11 +127,10 @@ class JsonWriteMixin {
 #endif
   void SetKey(std::string_view name, T&& value) {
     auto* owner = self().owner();
-    if (!owner) {
+    auto* root = const_cast<Json*>(self().node());
+    if (!owner || !root) {
       return;
     }
-    const auto* base = static_cast<const Json*>(&owner->json());
-    auto* root = const_cast<Json*>(base);
     if constexpr (std::is_base_of_v<OwnerType, std::remove_cvref_t<T>>) {
       Json* child = JsonTraits<Json>::AddChild(*owner, *root, name);
       if (!child ||

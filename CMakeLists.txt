@@ -45,4 +45,8 @@ target_link_libraries(${TARGET} PRIVATE
     sc::json
 )
 
-target_compile_options(${TARGET} PRIVATE -O2)
+if (MSVC)
+    target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Release>:/O2>)
+else ()
+    target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Release>:-O2>)
+endif ()

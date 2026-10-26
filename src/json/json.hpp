@@ -5,7 +5,6 @@
 #ifndef SCCOMMON_JSON_HPP
 #define SCCOMMON_JSON_HPP
 
-#include "json/json_array_writer.h"
 #include "json/json_sub_writer.h"
 #include "json/json_view.h"
 #include "json/json_writer.h"

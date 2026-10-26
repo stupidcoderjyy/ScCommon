@@ -373,10 +373,6 @@ struct JsonWriteTraits<rapidjson::Value> {
     return Copy(owner, src, dst);
   }
 
-  static void EmptyArray(JsonOwnerStorage<Json>&, Json& node) noexcept {
-    node.SetArray();
-  }
-
   static void EmptyObject(JsonOwnerStorage<Json>&, Json& node) noexcept {
     node.SetObject();
   }
