@@ -6,6 +6,7 @@
 #define SCCOMMON_JSON_WRITE_MIXIN_H
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -227,6 +228,14 @@ class JsonWriteMixin {
     } else if constexpr (detail::is_map_v<T>) {
       auto* child = JsonTraits<Json>::AddChild(*self().owner(), parent, name);
       return child && WriteMapEntries<Policy>(*child, value);
+    } else if constexpr (std::is_enum_v<T>) {
+      if constexpr (sizeof(T) <= sizeof(int)) {
+        return JsonTraits<Json>::AddInt(*self().owner(), parent, name,
+                                        static_cast<int>(value));
+      } else {
+        return JsonTraits<Json>::AddInt64(
+            *self().owner(), parent, name, static_cast<std::int64_t>(value));
+      }
     } else if constexpr (detail::is_optional_v<T>) {
       if (!value.has_value()) {
         return JsonTraits<Json>::AddNull(*self().owner(), parent, name) !=
@@ -256,7 +265,16 @@ class JsonWriteMixin {
 
   template <AccessPolicy Policy, typename T>
   bool WriteElement(Json& array, const T& value) {
-    if constexpr (reflect::is_reflectable_v<T>) {
+    if constexpr (std::is_enum_v<T>) {
+      if constexpr (sizeof(T) <= sizeof(int)) {
+        return JsonTraits<Json>::Append(*self().owner(), array,
+                                        static_cast<int>(value)) != nullptr;
+      } else {
+        return JsonTraits<Json>::Append(
+                   *self().owner(), array,
+                   static_cast<std::int64_t>(value)) != nullptr;
+      }
+    } else if constexpr (reflect::is_reflectable_v<T>) {
       Json* child = JsonTraits<Json>::AppendObject(*self().owner(), array);
       return child != nullptr && WriteFields<Policy>(*child, value);
     } else {

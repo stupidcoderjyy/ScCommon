@@ -124,6 +124,22 @@ struct Extractor {
       }
       val = std::move(inner_val);
       return true;
+    } else if constexpr (std::is_enum_v<T>) {
+      using Underlying = std::underlying_type_t<T>;
+      if constexpr (std::is_signed_v<Underlying>) {
+        std::int64_t raw{};
+        if (!JsonTraits<Json>::GetInt64(json, raw)) {
+          return false;
+        }
+        val = static_cast<T>(raw);
+      } else {
+        std::uint64_t raw{};
+        if (!JsonTraits<Json>::GetUint64(json, raw)) {
+          return false;
+        }
+        val = static_cast<T>(raw);
+      }
+      return true;
     } else {
       static_assert(detail::unsupported_extractor_type<T>,
                     "JsonExtractor: unsupported type; specialize "

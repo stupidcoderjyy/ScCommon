@@ -1806,6 +1806,46 @@ TEST(SC_JSON_TEST_SUITE_NAME, WriterStringifiesNonStringMapKeys) {
   EXPECT_EQ(77, view.Get<int>("7"_p));
 }
 
+enum ReadEnumStatus {
+  read_enum_error = -1,
+  read_enum_ok = 2,
+};
+
+enum class ReadEnumMode : unsigned short {
+  off = 0,
+  on = 3,
+};
+
+enum class ReadEnumWide : long long {
+  none = 0,
+  large = 1LL << 40,
+};
+
+struct ReadEnumPayload {
+  ReadEnumStatus status = read_enum_error;
+  ReadEnumMode mode = ReadEnumMode::off;
+  ReadEnumWide wide = ReadEnumWide::none;
+};
+
+TEST(SC_JSON_TEST_SUITE_NAME, SetAndGetStructWithEnums) {
+  JsonOwner<SC_JSON_TYPE> owner;
+  JsonWriter<SC_JSON_TYPE> writer(owner);
+  ReadEnumPayload payload;
+  payload.status = read_enum_ok;
+  payload.mode = ReadEnumMode::on;
+  payload.wide = ReadEnumWide::large;
+  writer["payload"_p] = payload;
+  writer["statuses"_p] = std::vector<ReadEnumStatus>{read_enum_error,
+                                                     read_enum_ok};
+
+  JsonView<SC_JSON_TYPE> view(owner);
+  const auto round_trip = view.Get<ReadEnumPayload>("payload"_p);
+  EXPECT_EQ(read_enum_ok, round_trip.status);
+  EXPECT_EQ(ReadEnumMode::on, round_trip.mode);
+  EXPECT_EQ(ReadEnumWide::large, round_trip.wide);
+  EXPECT_EQ(read_enum_ok, view.Get<ReadEnumStatus>("statuses[1]"_p));
+}
+
 TEST(SC_JSON_TEST_SUITE_NAME, WriterRemoveByPath) {
   JsonOwner<SC_JSON_TYPE> owner(
       std::string_view(R"({"a":{"x":1,"y":2},"list":[1,2],"scalar":7})"));
