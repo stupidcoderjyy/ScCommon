@@ -161,7 +161,10 @@ class JsonAccessMixin {
       for (auto it = JsonTraits<Json>::MemberBegin(node);
            it != JsonTraits<Json>::MemberEnd(node); ++it) {
         const auto member = *it;
-        ((member.first == reflect::FieldName<I, T>() && children[I] == nullptr
+        const auto alias = reflect::detail::AliasFieldName<T>(member.first);
+        (((member.first == reflect::FieldName<I, T>() ||
+           alias == reflect::FieldName<I, T>()) &&
+                  children[I] == nullptr
               ? static_cast<void>(children[I] = member.second)
               : void()),
          ...);

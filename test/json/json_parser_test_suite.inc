@@ -1846,6 +1846,28 @@ TEST(SC_JSON_TEST_SUITE_NAME, SetAndGetStructWithEnums) {
   EXPECT_EQ(read_enum_ok, view.Get<ReadEnumStatus>("statuses[1]"_p));
 }
 
+struct JsonAliasPayload {
+  int id = 0;
+  std::string name;
+  int missing = 7;
+};
+
+REGISTER_ALIAS(JsonAliasPayload, id, "identifier", name, "display_name",
+               missing, "not_present")
+
+TEST(SC_JSON_TEST_SUITE_NAME, GetStructByRegisteredAliases) {
+  JsonOwner<SC_JSON_TYPE> owner;
+  JsonWriter<SC_JSON_TYPE> writer(owner);
+  writer["identifier"_p] = 42;
+  writer["display_name"_p] = std::string("alice");
+
+  JsonView<SC_JSON_TYPE> view(owner);
+  const auto payload = view.Get<JsonAliasPayload>(""_p);
+  EXPECT_EQ(42, payload.id);
+  EXPECT_EQ(std::string("alice"), payload.name);
+  EXPECT_EQ(7, payload.missing);
+}
+
 TEST(SC_JSON_TEST_SUITE_NAME, WriterRemoveByPath) {
   JsonOwner<SC_JSON_TYPE> owner(
       std::string_view(R"({"a":{"x":1,"y":2},"list":[1,2],"scalar":7})"));

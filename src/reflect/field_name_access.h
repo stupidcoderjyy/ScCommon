@@ -97,8 +97,8 @@ constexpr bool IsSpace(char c) noexcept {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-template <common::FixedString S, typename T>
-consteval std::string_view AliasFieldName() noexcept {
+template <typename T>
+constexpr std::string_view AliasFieldName(std::string_view alias) noexcept {
   constexpr std::string_view source = NameAliases<T>::kSource;
   std::string_view field{};
   bool is_field = true;
@@ -141,12 +141,17 @@ consteval std::string_view AliasFieldName() noexcept {
     }
     if (is_field) {
       field = token;
-    } else if (token == S.view()) {
+    } else if (token == alias) {
       return field;
     }
     is_field = !is_field;
   }
   return {};
+}
+
+template <common::FixedString S, typename T>
+consteval std::string_view AliasFieldName() noexcept {
+  return AliasFieldName<T>(S.view());
 }
 
 }  // namespace detail
