@@ -129,12 +129,11 @@ static void SC_BENCH_NAME(AccessScalarLongKeyOurs)(benchmark::State& state) {
 static void SC_BENCH_NAME(AccessScalarLongKeyNative)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   for (auto _ : state) {
-    int i = SC_BENCH_NATIVE_GET_INT(
-        json["long_nested_key"]["long_nested_value"]);
+    int i =
+        SC_BENCH_NATIVE_GET_INT(json["long_nested_key"]["long_nested_value"]);
     unsigned int u = SC_BENCH_NATIVE_GET_UINT(json["unsigned_value"]);
     std::int64_t i64 = SC_BENCH_NATIVE_GET_INT64(json["signed_64_value"]);
-    std::uint64_t u64 =
-        SC_BENCH_NATIVE_GET_UINT64(json["unsigned_64_value"]);
+    std::uint64_t u64 = SC_BENCH_NATIVE_GET_UINT64(json["unsigned_64_value"]);
     double d = SC_BENCH_NATIVE_GET_DOUBLE(json["double_value"]);
     bool flag = SC_BENCH_NATIVE_GET_BOOL(json["boolean_value"]);
     std::string s = SC_BENCH_NATIVE_GET_STRING(json["string_value"]);
@@ -159,8 +158,7 @@ static void SC_BENCH_NAME(AccessArrayOurs)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   JsonView<SC_BENCH_TYPE> view(json);
   for (auto _ : state) {
-    auto copied =
-        view.Get<std::vector<std::int64_t>, Required>("list"_p);
+    auto copied = view.Get<std::vector<std::int64_t>, Required>("list"_p);
     std::int64_t sum = 0;
     for (const auto value : copied) {
       sum += value;

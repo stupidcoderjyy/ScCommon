@@ -112,8 +112,8 @@ class JsonAccessMixin {
             out.resize(i);
             return false;
           }
-          json_element = JsonTraits<Json>::NextArrayElement(
-              node, json_element, i + 1);
+          json_element =
+              JsonTraits<Json>::NextArrayElement(node, json_element, i + 1);
         }
       } else {  // 不支持is_list_v的列表回退路径
         if constexpr (requires { out.reserve(std::size_t{}); }) {
@@ -128,8 +128,8 @@ class JsonAccessMixin {
             return false;
           }
           out.push_back(std::move(element));
-          json_element = JsonTraits<Json>::NextArrayElement(
-              node, json_element, i + 1);
+          json_element =
+              JsonTraits<Json>::NextArrayElement(node, json_element, i + 1);
         }
       }
       return true;

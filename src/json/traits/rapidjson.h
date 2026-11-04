@@ -200,8 +200,7 @@ struct JsonAccessTraits<rapidjson::Value> {
     return word;
   }
 
-  static bool KeyEqualLong(const char* name,
-                                  std::string_view key) {
+  static bool KeyEqualLong(const char* name, std::string_view key) {
     const std::size_t size = key.size();
     const char* data = key.data();
     if (size < 8) {
@@ -209,18 +208,15 @@ struct JsonAccessTraits<rapidjson::Value> {
     }
     if (size <= 16) {
       return LoadKeyWord(name) == LoadKeyWord(data) &&
-             LoadKeyWord(name + size - 8) ==
-                 LoadKeyWord(data + size - 8);
+             LoadKeyWord(name + size - 8) == LoadKeyWord(data + size - 8);
     }
     if (size <= 24) {
       return LoadKeyWord(name) == LoadKeyWord(data) &&
              LoadKeyWord(name + 8) == LoadKeyWord(data + 8) &&
-             LoadKeyWord(name + size - 8) ==
-                 LoadKeyWord(data + size - 8);
+             LoadKeyWord(name + size - 8) == LoadKeyWord(data + size - 8);
     }
     return LoadKeyWord(name) == LoadKeyWord(data) &&
-           LoadKeyWord(name + size - 8) ==
-               LoadKeyWord(data + size - 8) &&
+           LoadKeyWord(name + size - 8) == LoadKeyWord(data + size - 8) &&
            std::memcmp(name + 8, data + 8, size - 16) == 0;
   }
 
@@ -253,13 +249,20 @@ struct JsonAccessTraits<rapidjson::Value> {
       if (s[0] != c0 || it->name.GetStringLength() != size) {
         continue;
       }
-      if (size == 1) [[unlikely]] return &it->value;
-      if (s[1] != key[1]) [[unlikely]]  continue;
-      if (size == 2) [[unlikely]]  return &it->value;
-      if (s[2] != key[2]) [[unlikely]]  continue;
-      if (size == 3) [[unlikely]]  return &it->value;
-      if (s[3] != key[3]) [[unlikely]]  continue;
-      if (size == 4) [[unlikely]]  return &it->value;
+      if (size == 1) [[unlikely]]
+        return &it->value;
+      if (s[1] != key[1]) [[unlikely]]
+        continue;
+      if (size == 2) [[unlikely]]
+        return &it->value;
+      if (s[2] != key[2]) [[unlikely]]
+        continue;
+      if (size == 3) [[unlikely]]
+        return &it->value;
+      if (s[3] != key[3]) [[unlikely]]
+        continue;
+      if (size == 4) [[unlikely]]
+        return &it->value;
       if (KeyEqualLong(s, key)) return &it->value;
     }
     return nullptr;
@@ -463,16 +466,14 @@ struct JsonWriteTraits<rapidjson::Value> {
 #else
   inline
 #endif
-  static Json* AddValue(JsonOwnerStorage<Json>& owner, const Json& parent,
-                        std::string_view name, Setter setter) noexcept {
+      static Json* AddValue(JsonOwnerStorage<Json>& owner, const Json& parent,
+                            std::string_view name, Setter setter) noexcept {
     if (!parent.IsObject()) [[unlikely]] {
       return nullptr;
     }
     auto& node = const_cast<Json&>(parent);
-    if (const Json* found =
-            JsonAccessTraits<Json>::template TryGetChild<true>(parent,
-                                                               name))
-        [[likely]] {
+    if (const Json* found = JsonAccessTraits<Json>::template TryGetChild<true>(
+            parent, name)) [[likely]] {
       auto* value = const_cast<Json*>(found);
       if constexpr (noexcept(setter(*value))) {
         setter(*value);

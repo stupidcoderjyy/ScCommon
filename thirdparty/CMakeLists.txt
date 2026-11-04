@@ -1,6 +1,9 @@
 # 内嵌 googletest 时禁用其安装规则，避免向安装前缀写入测试框架文件
 set(INSTALL_GTEST OFF CACHE BOOL "Disable googletest install rules" FORCE)
-add_subdirectory(googletest)
+add_subdirectory(
+    ${LIBS_ROOT}/googletest
+    ${CMAKE_BINARY_DIR}/thirdparty/googletest
+)
 set_target_properties(gtest gtest_main PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<0:>")
 
@@ -10,7 +13,10 @@ set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "Disable benchmark install rules" FO
 set(BENCHMARK_ENABLE_DOXYGEN OFF CACHE BOOL "Disable benchmark docs" FORCE)
 set(BENCHMARK_INSTALL_DOCS OFF CACHE BOOL "Disable benchmark docs install" FORCE)
 set(BENCHMARK_INSTALL_TOOLS OFF CACHE BOOL "Disable benchmark tools install" FORCE)
-add_subdirectory(benchmark)
+add_subdirectory(
+    ${LIBS_ROOT}/benchmark
+    ${CMAKE_BINARY_DIR}/thirdparty/benchmark
+)
 
 # jsoncpp
 set(JSONCPP_WITH_TESTS OFF CACHE BOOL "Disable jsoncpp tests" FORCE)
@@ -19,4 +25,7 @@ set(JSONCPP_WITH_EXAMPLE OFF CACHE BOOL "Disable jsoncpp examples" FORCE)
 set(JSONCPP_WITH_INSTALL OFF CACHE BOOL "Disable jsoncpp install rules" FORCE)
 set(JSONCPP_WITH_CMAKE_PACKAGE OFF CACHE BOOL "Disable jsoncpp cmake package" FORCE)
 set(JSONCPP_WITH_PKGCONFIG_SUPPORT OFF CACHE BOOL "Disable jsoncpp pkg-config" FORCE)
-add_subdirectory(jsoncpp)
+add_subdirectory(
+    ${LIBS_ROOT}/jsoncpp
+    ${CMAKE_BINARY_DIR}/thirdparty/jsoncpp
+)

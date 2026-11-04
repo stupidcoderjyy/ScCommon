@@ -48,6 +48,6 @@ struct FixedString {
   }
 };
 
-}
+}  // namespace sc::common
 
 #endif  // SCCOMMON_TEMPLATE_STRING_H

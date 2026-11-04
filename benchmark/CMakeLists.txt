@@ -12,7 +12,6 @@ function(add_benchmark_target name)
         benchmark::benchmark
         benchmark::benchmark_main
     )
-    add_format_target("${name}" ${ARG_SOURCES})
 endfunction()
 
 add_subdirectory(json_access)

@@ -8,8 +8,8 @@ add_library(sc::json ALIAS ${TARGET})
 
 target_include_directories(${TARGET} INTERFACE
     # 三方库
-    ${PROJECT_SOURCE_DIR}/thirdparty/nlohmann/include
-    ${PROJECT_SOURCE_DIR}/thirdparty/rapidjson/include
+    ${LIBS_ROOT}/nlohmann/include
+    ${LIBS_ROOT}/rapidjson/include
     # 项目测试使用的头文件路径
     ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
@@ -20,9 +20,4 @@ target_link_libraries(${TARGET} INTERFACE
     sc::stringify
     sc::common
     sc::compile_options
-)
-
-add_format_target(${TARGET}
-    ${CMAKE_CURRENT_SOURCE_DIR}/*.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/**/*.h
 )

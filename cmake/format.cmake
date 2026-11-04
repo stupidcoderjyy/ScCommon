@@ -28,14 +28,9 @@ function(add_format_target TARGET)
         endif ()
     endforeach ()
     file(GLOB_RECURSE ALL_SOURCE_FILES ${_format_patterns})
-    add_custom_target(format_${TARGET}
+    add_custom_target(${TARGET}
         COMMAND ${CLANG_FORMAT} -i -style=file ${ALL_SOURCE_FILES}
         COMMENT "Running clang-format on all source files."
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     )
-    # INTERFACE 库没有构建步骤，跳过依赖挂接
-    get_target_property(_format_target_type ${TARGET} TYPE)
-    if (NOT _format_target_type STREQUAL "INTERFACE_LIBRARY")
-        add_dependencies(${TARGET} format_${TARGET})
-    endif ()
 endfunction()

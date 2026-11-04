@@ -23,7 +23,8 @@
 using namespace sc::json;
 
 // 迭代器能力在编译期固化：补 -> 之后这些概念仍然成立
-static_assert(std::random_access_iterator<JsonArrayView<SC_JSON_TYPE>::iterator>);
+static_assert(
+    std::random_access_iterator<JsonArrayView<SC_JSON_TYPE>::iterator>);
 static_assert(std::ranges::random_access_range<JsonArrayView<SC_JSON_TYPE>>);
 static_assert(std::ranges::sized_range<JsonArrayView<SC_JSON_TYPE>>);
 static_assert(std::forward_iterator<JsonObjectView<SC_JSON_TYPE>::iterator>);
@@ -58,13 +59,16 @@ struct SC_JSON_CONCAT(ErrorHandler_, SC_JSON_TEST_SUITE_NAME) {
 // 携带外部数据（请求 ID）的异常与处理器
 struct SC_JSON_CONCAT(ContextException_, SC_JSON_TEST_SUITE_NAME)
     : std::runtime_error {
-  SC_JSON_CONCAT(ContextException_, SC_JSON_TEST_SUITE_NAME)(
-      std::string request_id, std::string message)
+  SC_JSON_CONCAT(ContextException_,
+                 SC_JSON_TEST_SUITE_NAME)(std::string request_id,
+                                          std::string message)
       : std::runtime_error(message),
         request_id_(std::move(request_id)),
         message_(std::move(message)) {}
 
-  [[nodiscard]] const std::string& RequestId() const noexcept { return request_id_; }
+  [[nodiscard]] const std::string& RequestId() const noexcept {
+    return request_id_;
+  }
   [[nodiscard]] const std::string& Message() const noexcept { return message_; }
 
  private:
@@ -74,8 +78,8 @@ struct SC_JSON_CONCAT(ContextException_, SC_JSON_TEST_SUITE_NAME)
 
 struct SC_JSON_CONCAT(ContextErrorHandler_, SC_JSON_TEST_SUITE_NAME) {
   // JsonView 按值持有 handler（成员默认初始化 + JsonView{}），故需可默认构造
-  explicit SC_JSON_CONCAT(ContextErrorHandler_, SC_JSON_TEST_SUITE_NAME)(
-      std::string request_id = {})
+  explicit SC_JSON_CONCAT(ContextErrorHandler_,
+                          SC_JSON_TEST_SUITE_NAME)(std::string request_id = {})
       : request_id_(std::move(request_id)) {}
 
   void OnPathResolveError(std::string_view path) const {
@@ -133,7 +137,8 @@ struct SC_JSON_CONCAT(InnerPoint_, SC_JSON_TEST_SUITE_NAME) {
 };
 
 template <>
-struct sc::json::Extractor<SC_JSON_TYPE, SC_JSON_CONCAT(InnerPoint_, SC_JSON_TEST_SUITE_NAME)> {
+struct sc::json::Extractor<
+    SC_JSON_TYPE, SC_JSON_CONCAT(InnerPoint_, SC_JSON_TEST_SUITE_NAME)> {
   using ValueType = SC_JSON_CONCAT(InnerPoint_, SC_JSON_TEST_SUITE_NAME);
 
   static bool Extract(const SC_JSON_TYPE& json, ValueType& out) {
@@ -160,7 +165,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, ViewFromNode) {
 }
 
 TEST(SC_JSON_TEST_SUITE_NAME, DefaultConstructedViewIsInvalid) {
-  // 两个构造函数的 handler 都有默认值：不带 handler 时用 DefaultJsonErrorHandler
+  // 两个构造函数的 handler 都有默认值：不带 handler 时用
+  // DefaultJsonErrorHandler
   JsonView<SC_JSON_TYPE> empty;
   EXPECT_FALSE(empty.valid());
   EXPECT_FALSE(static_cast<bool>(empty));
@@ -176,9 +182,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, ViewFromText) {
 }
 
 TEST(SC_JSON_TEST_SUITE_NAME, ViewFromInvalidTextThrows) {
-  EXPECT_THROW(
-      (JsonOwner<SC_JSON_TYPE>(std::string_view("{oops"))),
-      std::runtime_error);
+  EXPECT_THROW((JsonOwner<SC_JSON_TYPE>(std::string_view("{oops"))),
+               std::runtime_error);
 }
 
 TEST(SC_JSON_TEST_SUITE_NAME, ViewFromInvalidTextCallsHandler) {
@@ -439,21 +444,21 @@ TEST(SC_JSON_TEST_SUITE_NAME, ArrayViewComposesWithRanges) {
 
   // transform：取每个元素的 id
   std::vector<int> ids;
-  auto id_view = view.ViewArray("obj_list"_p) |
-                 std::views::transform([](auto&& element) {
-                   return element.View("id"_p).GetInt();
-                 });
+  auto id_view =
+      view.ViewArray("obj_list"_p) | std::views::transform([](auto&& element) {
+        return element.View("id"_p).GetInt();
+      });
   for (int id : id_view) {
     ids.push_back(id);
   }
   EXPECT_EQ((std::vector{1, 2}), ids);
 
   // filter + transform：只保留 id == 2
-  auto names = view.ViewArray("obj_list"_p) |
-               std::views::filter([](auto&& element) {
-                 // 无显式模板实参 → 泛型 lambda 里不需要 .template
-                 return element.View("id"_p).GetInt() == 2;
-               });
+  auto names =
+      view.ViewArray("obj_list"_p) | std::views::filter([](auto&& element) {
+        // 无显式模板实参 → 泛型 lambda 里不需要 .template
+        return element.View("id"_p).GetInt() == 2;
+      });
   int matched = 0;
   for (auto&& element : names) {
     EXPECT_EQ(2, element.View("id"_p).GetInt());
@@ -468,7 +473,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, ArrayViewIsZeroCopyAndComposable) {
 
   auto range = view.ViewArray<Required>("list"_p);
   // 元素指向底层文档中的节点（零拷贝）
-  const SC_JSON_TYPE* list_node = JsonTraits<SC_JSON_TYPE>::TryGetChild(json, "list");
+  const SC_JSON_TYPE* list_node =
+      JsonTraits<SC_JSON_TYPE>::TryGetChild(json, "list");
   ASSERT_NE(nullptr, list_node);
   EXPECT_EQ((*(range.begin() + 1)).node(),
             &JsonTraits<SC_JSON_TYPE>::GetArrayElement(*list_node, 1));
@@ -741,8 +747,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutRequiredReportsErrors) {
   view.Put<int, Required>("no.such.again"_p, value);
   EXPECT_EQ(-1, value);
   EXPECT_EQ(3u, ErrorHandler::resolve_errors.size());
-  EXPECT_NE(std::string::npos, ErrorHandler::resolve_errors.back().find(
-                                   "no.such.again"));
+  EXPECT_NE(std::string::npos,
+            ErrorHandler::resolve_errors.back().find("no.such.again"));
 
   value = -1;
   view.Put<int, Required>("d"_p, value);  // double 不是 int
@@ -752,9 +758,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutRequiredReportsErrors) {
   // 默认 handler 下抛异常
   JsonView strict(json);
   // 注意：模板实参里的逗号会切断宏参数，故整体再包一层括号
-  EXPECT_THROW(
-      ((void)strict.Put<int, Required>("no.such.path"_p, value)),
-      std::runtime_error);
+  EXPECT_THROW(((void)strict.Put<int, Required>("no.such.path"_p, value)),
+               std::runtime_error);
   EXPECT_THROW(((void)strict.Put<int, Required>("s"_p, value)),
                std::runtime_error);
 }
@@ -1059,7 +1064,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutNullIsTypeMismatchNotMissing) {
   EXPECT_TRUE(ErrorHandler::resolve_errors.empty());
   EXPECT_TRUE(ErrorHandler::mismatches.empty());
 
-  // null 的节点是存在的，所以 Required 下走 OnTypeMismatch 而不是 OnPathResolveError
+  // null 的节点是存在的，所以 Required 下走 OnTypeMismatch 而不是
+  // OnPathResolveError
   int required_value = 5;
   view.Put<int, Required>("nil"_p, required_value);
   EXPECT_EQ(5, required_value);
@@ -1080,7 +1086,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutNullIsTypeMismatchNotMissing) {
   EXPECT_EQ(1u, ErrorHandler::mismatches.size());  // 没有多记一次类型不符
 }
 
-// ---------------- std::optional 目标（JSON null ↔ std::nullopt）----------------
+// ---------------- std::optional 目标（JSON null ↔
+// std::nullopt）----------------
 
 TEST(SC_JSON_TEST_SUITE_NAME, PutOptionalTargetTurnsNullIntoNullopt) {
   using ErrorHandler = SC_JSON_CONCAT(ErrorHandler_, SC_JSON_TEST_SUITE_NAME);
@@ -1151,8 +1158,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutOptionalTargetTurnsNullIntoNullopt) {
   view.PutF("no.such.path"_p, required_missing);
   EXPECT_TRUE(required_missing.has_value());
   ASSERT_EQ(1u, ErrorHandler::resolve_errors.size());
-  EXPECT_NE(std::string::npos, ErrorHandler::resolve_errors.front().find(
-                                   "no.such.path"));
+  EXPECT_NE(std::string::npos,
+            ErrorHandler::resolve_errors.front().find("no.such.path"));
   EXPECT_EQ(1u, ErrorHandler::mismatches.size());
 }
 
@@ -1162,8 +1169,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutArrayOfOptionalTargets) {
 
   // [1,null,3] → [1, nullopt, 3]
   std::vector<std::optional<int>> values;
-  view.Put<std::vector<std::optional<int>>, Required>("opt_list"_p,
-                                                      values);
+  view.Put<std::vector<std::optional<int>>, Required>("opt_list"_p, values);
   ASSERT_EQ(3u, values.size());
   ASSERT_TRUE(values[0].has_value());
   EXPECT_EQ(1, *values[0]);
@@ -1202,8 +1208,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, PutMapOfOptionalTargets) {
 
   // {"x":10,"y":null} → x engaged 10，y nullopt
   std::map<std::string, std::optional<int>> values;
-  view.Put<std::map<std::string, std::optional<int>>, Required>(
-      "opt_point"_p, values);
+  view.Put<std::map<std::string, std::optional<int>>, Required>("opt_point"_p,
+                                                                values);
   ASSERT_EQ(2u, values.size());
   ASSERT_TRUE(values["x"].has_value());
   EXPECT_EQ(10, *values["x"]);
@@ -1239,11 +1245,9 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetScalarsReturnsValue) {
 
   // JSON null 不是 int → Optional 回落 T{}；nullopt 语义用 optional 目标表达
   EXPECT_EQ(0, (view.Get<int, Optional>("nil"_p)));
-  const auto nil =
-      view.Get<std::optional<int>, Required>("nil"_p);
+  const auto nil = view.Get<std::optional<int>, Required>("nil"_p);
   EXPECT_FALSE(nil.has_value());
-  const auto hit =
-      view.Get<std::optional<int>, Required>("a.b"_p);
+  const auto hit = view.Get<std::optional<int>, Required>("a.b"_p);
   EXPECT_EQ(42, hit.value_or(0));
 }
 
@@ -1277,12 +1281,10 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetArrayAndGetMapReturnContainers) {
   JsonView view(json);
 
   // 第二个模板实参是「返回类型」
-  const std::vector<int> nums =
-      view.Get<std::vector<int>, Required>("list"_p);
+  const std::vector<int> nums = view.Get<std::vector<int>, Required>("list"_p);
   EXPECT_EQ((std::vector{1, 2, 3}), nums);
 
-  const auto point =
-      view.Get<std::map<std::string, int>, Required>("point"_p);
+  const auto point = view.Get<std::map<std::string, int>, Required>("point"_p);
   ASSERT_EQ(2u, point.size());
   EXPECT_EQ(10, point.at("x"));
   EXPECT_EQ(20, point.at("y"));
@@ -1317,8 +1319,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetOnArrowAndRuntimePath) {
   const std::int64_t second =
       (objects.begin() + 1)->Get<std::int64_t, Required>("id"_p);
   EXPECT_EQ(2, second);
-  EXPECT_EQ(0, (objects.begin()->Get<std::int64_t, Optional>(
-                    "no.such"_p)));
+  EXPECT_EQ(0, (objects.begin()->Get<std::int64_t, Optional>("no.such"_p)));
   EXPECT_EQ(0, objects.begin()->Get<std::int64_t>("no.such"_p));
 
   // 运行期路径同样可用
@@ -1366,7 +1367,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetArrayOfDoubleFromNestedPath) {
   const SC_JSON_TYPE json = SC_JSON_MAKE_JSON();
   JsonView view(json);
 
-  // 外部项目里的写法：auto values = view.Get<std::vector<double>, Required>(path);
+  // 外部项目里的写法：auto values = view.Get<std::vector<double>,
+  // Required>(path);
   const std::vector<double> values =
       view.Get<std::vector<double>, Required>("mix_res[0].value"_p);
   ASSERT_EQ(2u, values.size());
@@ -1374,8 +1376,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetArrayOfDoubleFromNestedPath) {
   EXPECT_DOUBLE_EQ(2.5, values[1]);
 
   // 省略策略
-  const auto values2 =
-      view.Get<std::vector<double>>("mix_res[0].value"_p);
+  const auto values2 = view.Get<std::vector<double>>("mix_res[0].value"_p);
   EXPECT_EQ(values, values2);
 
   // 写入形式：显式 <类型, 策略> 与全推导
@@ -1503,10 +1504,10 @@ TEST(SC_JSON_TEST_SUITE_NAME, TraitsToString) {
 
 TEST(SC_JSON_TEST_SUITE_NAME, TraitsToStringKeepsUtf8) {
   // 期望值用显式 UTF-8 字节写出，避免源码编码问题把乱码掩盖过去
-  const std::string kZh = "\xE4\xB8\xAD\xE6\x96\x87";       // 中文
-  const std::string kQuotedZh = "\"" + kZh + "\"";          // "中文"
-  const std::string kKey = "\xE9\x94\xAE";                  // 键
-  const std::string kValue = "\xE5\x80\xBC";                // 值
+  const std::string kZh = "\xE4\xB8\xAD\xE6\x96\x87";  // 中文
+  const std::string kQuotedZh = "\"" + kZh + "\"";     // "中文"
+  const std::string kKey = "\xE9\x94\xAE";             // 键
+  const std::string kValue = "\xE5\x80\xBC";           // 值
   const std::string kZhKeyObj = "{\"" + kKey + "\":\"" + kValue + "\"}";
 
   const SC_JSON_TYPE json = SC_JSON_MAKE_JSON();
@@ -1565,8 +1566,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, RuntimePathInvalidReportsResolveError) {
   const auto empty_segment = Parts{"a", ""};
   EXPECT_FALSE(view.View<Required>(empty_segment).valid());
   ASSERT_EQ(1u, ErrorHandler::resolve_errors.size());
-  EXPECT_NE(std::string::npos,
-            ErrorHandler::resolve_errors.front().find("a."));
+  EXPECT_NE(std::string::npos, ErrorHandler::resolve_errors.front().find("a."));
 
   const auto unclosed = Parts{"a", "[1"};
   EXPECT_FALSE(view.View<Required>(unclosed).valid());
@@ -1693,8 +1693,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, WriteAddUint64) {
   SC_JSON_TYPE* node = JsonTraits<SC_JSON_TYPE>::AddUint64(
       owner, owner.json(), "v", 18446744073709551615ULL);
   ASSERT_NE(nullptr, node);
-  EXPECT_EQ(18446744073709551615ULL,
-            TraitGet<std::uint64_t>(*node));
+  EXPECT_EQ(18446744073709551615ULL, TraitGet<std::uint64_t>(*node));
 }
 
 TEST(SC_JSON_TEST_SUITE_NAME, WriteAddDouble) {
@@ -1715,7 +1714,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, WriteAddBool) {
 
 TEST(SC_JSON_TEST_SUITE_NAME, WriteAddNull) {
   JsonOwner<SC_JSON_TYPE> owner(std::string_view(R"({})"));
-  SC_JSON_TYPE* node = JsonTraits<SC_JSON_TYPE>::AddNull(owner, owner.json(), "v");
+  SC_JSON_TYPE* node =
+      JsonTraits<SC_JSON_TYPE>::AddNull(owner, owner.json(), "v");
   ASSERT_NE(nullptr, node);
   EXPECT_TRUE(JsonTraits<SC_JSON_TYPE>::IsNull(*node));
 }
@@ -1748,28 +1748,24 @@ TEST(SC_JSON_TEST_SUITE_NAME, WriterAssignByPath) {
   ASSERT_NE(nullptr, child("i"));
   EXPECT_EQ(42, TraitGet<int>(*child("i")));
   EXPECT_EQ(7u, TraitGet<unsigned int>(*child("u")));
-  EXPECT_EQ(-9007199254740993LL,
-            TraitGet<std::int64_t>(*child("i64")));
-  EXPECT_EQ(18446744073709551615ULL,
-            TraitGet<std::uint64_t>(*child("u64")));
+  EXPECT_EQ(-9007199254740993LL, TraitGet<std::int64_t>(*child("i64")));
+  EXPECT_EQ(18446744073709551615ULL, TraitGet<std::uint64_t>(*child("u64")));
   EXPECT_DOUBLE_EQ(3.5, TraitGet<double>(*child("d")));
   EXPECT_TRUE(TraitGet<bool>(*child("b")));
-  EXPECT_EQ(std::string("hi"),
-            TraitGet<std::string>(*child("s")));
+  EXPECT_EQ(std::string("hi"), TraitGet<std::string>(*child("s")));
   EXPECT_TRUE(JsonTraits<SC_JSON_TYPE>::IsNull(*child("n")));
 
   writer["a.x"_p] = 5;
   const SC_JSON_TYPE* a = child("a");
   ASSERT_NE(nullptr, a);
-  EXPECT_EQ(5, TraitGet<int>(
-                   *JsonTraits<SC_JSON_TYPE>::TryGetChild(*a, "x")));
+  EXPECT_EQ(5, TraitGet<int>(*JsonTraits<SC_JSON_TYPE>::TryGetChild(*a, "x")));
 
   // [] 默认 Required：缺失的中间节点自动建链
   writer["new.deep"_p] = 9;
   const SC_JSON_TYPE* created_new = child("new");
   ASSERT_NE(nullptr, created_new);
-  EXPECT_EQ(9, TraitGet<int>(
-                   *JsonTraits<SC_JSON_TYPE>::TryGetChild(*created_new, "deep")));
+  EXPECT_EQ(9, TraitGet<int>(*JsonTraits<SC_JSON_TYPE>::TryGetChild(
+                   *created_new, "deep")));
 
   // Set 默认 Optional：非法路径静默忽略
   writer.Set<Optional>(""_p, 1);
@@ -1778,8 +1774,7 @@ TEST(SC_JSON_TEST_SUITE_NAME, WriterAssignByPath) {
 
   // 显式 Required：空路径/父节点非对象上报错，缺失的中间节点自动建链
   EXPECT_THROW((writer.Set<Required>(""_p, 1)), std::runtime_error);
-  EXPECT_THROW((writer.Set<Required>("scalar.y"_p, 1)),
-               std::runtime_error);
+  EXPECT_THROW((writer.Set<Required>("scalar.y"_p, 1)), std::runtime_error);
 
   writer.Set<Required>("new.deep"_p, 9);
   const SC_JSON_TYPE* created = child("new");
@@ -1835,8 +1830,8 @@ TEST(SC_JSON_TEST_SUITE_NAME, SetAndGetStructWithEnums) {
   payload.mode = ReadEnumMode::on;
   payload.wide = ReadEnumWide::large;
   writer["payload"_p] = payload;
-  writer["statuses"_p] = std::vector<ReadEnumStatus>{read_enum_error,
-                                                     read_enum_ok};
+  writer["statuses"_p] =
+      std::vector<ReadEnumStatus>{read_enum_error, read_enum_ok};
 
   JsonView<SC_JSON_TYPE> view(owner);
   const auto round_trip = view.Get<ReadEnumPayload>("payload"_p);
@@ -2003,8 +1998,9 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetTypeWithNestedStruct) {
   EXPECT_EQ(10, target.point.x);
   EXPECT_EQ(20, target.point.y);
 
-  const auto point = view.Get<
-      SC_JSON_CONCAT(NestedPoint_, SC_JSON_TEST_SUITE_NAME)>("point"_p);
+  const auto point =
+      view.Get<SC_JSON_CONCAT(NestedPoint_, SC_JSON_TEST_SUITE_NAME)>(
+          "point"_p);
   EXPECT_EQ(10, point.x);
   EXPECT_EQ(20, point.y);
 }

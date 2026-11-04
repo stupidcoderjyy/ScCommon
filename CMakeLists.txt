@@ -2,6 +2,7 @@
 project(ScCommon)
 
 include(cmake/format.cmake)
+include(cmake/add_test_target.cmake)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,6 +11,9 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/$<0:>)
 
 # 版本号
 set(SC_COMMON_VERSION "3.3")
+
+# 三方库
+set(LIBS_ROOT ${PROJECT_SOURCE_DIR}/../CommonLibs CACHE STRING "Common Libs")
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${LIB_PREFIX_PATH}/${SC_COMMON_VERSION}")
@@ -51,3 +55,13 @@ if (MSVC)
 else ()
     target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Release>:-O2>)
 endif ()
+
+# 代码格式化
+add_format_target(format
+    ${PROJECT_SOURCE_DIR}/src/**.h
+    ${PROJECT_SOURCE_DIR}/src/**.hpp
+    ${PROJECT_SOURCE_DIR}/benchmark/**.cpp
+    ${PROJECT_SOURCE_DIR}/benchmark/**.inc
+    ${PROJECT_SOURCE_DIR}/test/**.inc
+    ${PROJECT_SOURCE_DIR}/test/**.cpp
+)

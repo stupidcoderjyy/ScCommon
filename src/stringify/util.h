@@ -36,4 +36,4 @@ inline void append_c_string(std::string& output, const char* value) {
   append_quoted(output, std::string_view(value));
 }
 
-}
+}  // namespace sc::stringify::detail

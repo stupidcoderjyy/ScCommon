@@ -191,4 +191,4 @@ void append_value(std::string& output, const T& value,
   }
 }
 
-}
+}  // namespace sc::stringify::detail

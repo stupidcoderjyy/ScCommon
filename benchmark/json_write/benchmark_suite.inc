@@ -31,8 +31,7 @@ using namespace sc::json;
 #define SC_BENCH_NATIVE_SET_BOOL(doc, node, v) ((node) = (v))
 #define SC_BENCH_NATIVE_SET_STRING(doc, node, v) ((node) = std::string(v))
 #define SC_BENCH_NATIVE_ADD_INT(doc, key, v) ((doc)[key] = (v))
-#define SC_BENCH_NATIVE_ADD_STRING(doc, key, v) \
-  ((doc)[key] = std::string(v))
+#define SC_BENCH_NATIVE_ADD_STRING(doc, key, v) ((doc)[key] = std::string(v))
 #define SC_BENCH_NATIVE_ADD_NESTED_INT(doc, parent, key, v) \
   ((doc)[parent][key] = (v))
 #define SC_BENCH_NATIVE_ALLOC(doc)
@@ -42,8 +41,7 @@ using namespace sc::json;
 #define SC_BENCH_NATIVE_SET_BOOL(doc, node, v) ((node) = (v))
 #define SC_BENCH_NATIVE_SET_STRING(doc, node, v) ((node) = std::string(v))
 #define SC_BENCH_NATIVE_ADD_INT(doc, key, v) ((doc)[key] = (v))
-#define SC_BENCH_NATIVE_ADD_STRING(doc, key, v) \
-  ((doc)[key] = std::string(v))
+#define SC_BENCH_NATIVE_ADD_STRING(doc, key, v) ((doc)[key] = std::string(v))
 #define SC_BENCH_NATIVE_ADD_NESTED_INT(doc, parent, key, v) \
   ((doc)[parent][key] = (v))
 #define SC_BENCH_NATIVE_ALLOC(doc)
@@ -53,36 +51,34 @@ using namespace sc::json;
 #define SC_BENCH_NATIVE_SET_BOOL(doc, node, v) ((node).SetBool(v))
 #define SC_BENCH_NATIVE_SET_STRING(doc, node, v) \
   ((node).SetString((v), SC_BENCH_NATIVE_ALLOC(doc)))
-#define SC_BENCH_NATIVE_ADD_INT(doc, key, v)             \
-  do {                                                   \
-    if ((doc).HasMember(key)) {                          \
-      (doc)[key].SetInt(v);                              \
-    } else {                                             \
+#define SC_BENCH_NATIVE_ADD_INT(doc, key, v)                   \
+  do {                                                         \
+    if ((doc).HasMember(key)) {                                \
+      (doc)[key].SetInt(v);                                    \
+    } else {                                                   \
       (doc).AddMember((key), (v), SC_BENCH_NATIVE_ALLOC(doc)); \
-    }                                                    \
+    }                                                          \
   } while (false)
-#define SC_BENCH_NATIVE_ADD_STRING(doc, key, v)            \
-  do {                                                     \
-    if ((doc).HasMember(key)) {                            \
+#define SC_BENCH_NATIVE_ADD_STRING(doc, key, v)              \
+  do {                                                       \
+    if ((doc).HasMember(key)) {                              \
       (doc)[key].SetString((v), SC_BENCH_NATIVE_ALLOC(doc)); \
-    } else {                                               \
-      (doc).AddMember((key), rapidjson::StringRef(v),      \
-                      SC_BENCH_NATIVE_ALLOC(doc));          \
-    }                                                      \
+    } else {                                                 \
+      (doc).AddMember((key), rapidjson::StringRef(v),        \
+                      SC_BENCH_NATIVE_ALLOC(doc));           \
+    }                                                        \
   } while (false)
-#define SC_BENCH_NATIVE_ADD_NESTED_INT(doc, parent, key, v) \
-  do {                                                      \
-    if (!(doc).HasMember(parent)) {                         \
-      (doc).AddMember((parent),                             \
-                      rapidjson::Value(rapidjson::kObjectType), \
-                      SC_BENCH_NATIVE_ALLOC(doc));          \
-    }                                                       \
-    if ((doc)[parent].HasMember(key)) {                     \
-      (doc)[parent][key].SetInt(v);                         \
-    } else {                                                \
-      (doc)[parent].AddMember((key), (v),                   \
-                              SC_BENCH_NATIVE_ALLOC(doc));  \
-    }                                                       \
+#define SC_BENCH_NATIVE_ADD_NESTED_INT(doc, parent, key, v)               \
+  do {                                                                    \
+    if (!(doc).HasMember(parent)) {                                       \
+      (doc).AddMember((parent), rapidjson::Value(rapidjson::kObjectType), \
+                      SC_BENCH_NATIVE_ALLOC(doc));                        \
+    }                                                                     \
+    if ((doc)[parent].HasMember(key)) {                                   \
+      (doc)[parent][key].SetInt(v);                                       \
+    } else {                                                              \
+      (doc)[parent].AddMember((key), (v), SC_BENCH_NATIVE_ALLOC(doc));    \
+    }                                                                     \
   } while (false)
 #endif
 

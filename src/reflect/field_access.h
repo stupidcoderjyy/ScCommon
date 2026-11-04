@@ -26,8 +26,8 @@ struct FieldInfo {
 namespace detail {
 
 template <typename T, bool = std::is_aggregate_v<T> &&
-                             !std::is_reference_v<T> &&
-                             !std::is_union_v<T> && !std::is_array_v<T>>
+                             !std::is_reference_v<T> && !std::is_union_v<T> &&
+                             !std::is_array_v<T>>
 struct IsReflectable : std::false_type {};
 
 template <typename T>
@@ -125,16 +125,16 @@ constexpr const auto& GetField(const T& value) noexcept {
 
 template <common::FixedString S, typename T>
 constexpr auto& GetField(T& value) noexcept {
-  constexpr auto i = FindFieldIndex<S, T>(
-      std::make_index_sequence<FieldCount<T>()>{});
+  constexpr auto i =
+      FindFieldIndex<S, T>(std::make_index_sequence<FieldCount<T>()>{});
   static_assert(i < FieldCount<T>(), "reflect: no field with the given name");
   return detail::GetFieldAt<i, T>(value);
 }
 
 template <common::FixedString S, typename T>
 constexpr const auto& GetField(const T& value) noexcept {
-  constexpr auto i = FindFieldIndex<S, T>(
-      std::make_index_sequence<FieldCount<T>()>{});
+  constexpr auto i =
+      FindFieldIndex<S, T>(std::make_index_sequence<FieldCount<T>()>{});
   static_assert(i < FieldCount<T>(), "reflect: no field with the given name");
   return detail::GetFieldAt<i, T>(value);
 }

@@ -131,7 +131,7 @@ class JsonWriteMixin {
 #else
   inline
 #endif
-  void SetKey(std::string_view name, T&& value) {
+      void SetKey(std::string_view name, T&& value) {
     auto* owner = self().owner();
     auto* root = const_cast<Json*>(self().node());
     if (!owner || !root) {
@@ -139,8 +139,7 @@ class JsonWriteMixin {
     }
     if constexpr (std::is_base_of_v<OwnerType, std::remove_cvref_t<T>>) {
       Json* child = JsonTraits<Json>::AddChild(*owner, *root, name);
-      if (!child ||
-          !Transfer(*owner, *child, std::forward<T>(value))) {
+      if (!child || !Transfer(*owner, *child, std::forward<T>(value))) {
         TypeError<Policy>(name);
       }
     } else if (!WriteValue<Policy>(*root, name, value)) {
@@ -233,8 +232,8 @@ class JsonWriteMixin {
         return JsonTraits<Json>::AddInt(*self().owner(), parent, name,
                                         static_cast<int>(value));
       } else {
-        return JsonTraits<Json>::AddInt64(
-            *self().owner(), parent, name, static_cast<std::int64_t>(value));
+        return JsonTraits<Json>::AddInt64(*self().owner(), parent, name,
+                                          static_cast<std::int64_t>(value));
       }
     } else if constexpr (detail::is_optional_v<T>) {
       if (!value.has_value()) {
@@ -270,9 +269,9 @@ class JsonWriteMixin {
         return JsonTraits<Json>::Append(*self().owner(), array,
                                         static_cast<int>(value)) != nullptr;
       } else {
-        return JsonTraits<Json>::Append(
-                   *self().owner(), array,
-                   static_cast<std::int64_t>(value)) != nullptr;
+        return JsonTraits<Json>::Append(*self().owner(), array,
+                                        static_cast<std::int64_t>(value)) !=
+               nullptr;
       }
     } else if constexpr (reflect::is_reflectable_v<T>) {
       Json* child = JsonTraits<Json>::AppendObject(*self().owner(), array);
