@@ -5,10 +5,7 @@
 #ifndef SCCOMMON_SCANNER_ABILITIES_H
 #define SCCOMMON_SCANNER_ABILITIES_H
 
-#include <cstring>
-#include <span>
-
-#include "scanner.h"
+#include <utility>
 
 #ifdef ENABLE_SSE
 #ifdef _MSC_VER
@@ -32,51 +29,115 @@ class ScannerAbilities {
 #define COMPARE_CHARS(n)                          \
   if (CompareChars(sp[n], ranges)) [[unlikely]] { \
     self().Consume(n);                            \
-    return sp[n];                                 \
+    return static_cast<unsigned char>(sp[n]);     \
   }
 
   template <size_t N>
-    requires(Scanner<S>)
-  char Approach(const char (&ranges)[N]) noexcept {
+  int Approach(const char (&ranges)[N]) noexcept {
     if constexpr (N == 0) {
-      return false;
+      return 0;
     }
-    std::span<char> sp;
+    while (true) {
 #ifdef ENABLE_SSE
-    while (true) {
-      sp = self().Peek(16);
-      if (sp.size() != 16) break;
-      __m128i r16 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ranges));
-      __m128i b16 =
-          _mm_loadu_si128(reinterpret_cast<const __m128i*>(sp.data()));
-      int pos = _mm_cmpestri(
-          r16, N, b16, 16,
-          _SIDD_LEAST_SIGNIFICANT | _SIDD_CMP_EQUAL_ANY | _SIDD_UBYTE_OPS);
-      self().Consume(pos);
-      if (pos != 16) [[unlikely]] {
-        return sp[pos];
+      auto sp = self().Peek(16);
+      if (sp.empty()) return 0;
+      if (sp.size() == 16) {
+        __m128i r16 =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(ranges));
+        __m128i b16 =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(sp.data()));
+        const auto pos = _mm_cmpestri(
+            r16, N, b16, 16,
+            _SIDD_LEAST_SIGNIFICANT | _SIDD_CMP_EQUAL_ANY | _SIDD_UBYTE_OPS);
+        self().Consume(pos);
+        if (pos != 16) [[unlikely]] {
+          return static_cast<unsigned char>(sp[pos]);
+        }
+        continue;
       }
-    }
 #else
-    while (true) {
-      sp = self().Peek(8);
-      if (sp.size() != 8) break;
-      COMPARE_CHARS(0);
-      COMPARE_CHARS(1);
-      COMPARE_CHARS(2);
-      COMPARE_CHARS(3);
-      COMPARE_CHARS(4);
-      COMPARE_CHARS(5);
-      COMPARE_CHARS(6);
-      COMPARE_CHARS(7);
-      self().Consume(8);
-    }
+      auto sp = self().Peek(8);
+      if (sp.empty()) return 0;
+      if (sp.size() == 8) {
+        COMPARE_CHARS(0);
+        COMPARE_CHARS(1);
+        COMPARE_CHARS(2);
+        COMPARE_CHARS(3);
+        COMPARE_CHARS(4);
+        COMPARE_CHARS(5);
+        COMPARE_CHARS(6);
+        COMPARE_CHARS(7);
+        self().Consume(8);
+        continue;
+      }
 #endif
-    // 循环判断剩余字符
-    for (size_t i = 0; i < sp.size(); ++i) [[unlikely]] {
-      COMPARE_CHARS(i);
+      for (size_t i = 0; i < sp.size(); ++i) [[unlikely]] {
+        COMPARE_CHARS(i);
+      }
+      self().Consume(sp.size());
     }
-    return 0;
+  }
+
+#undef COMPARE_CHARS
+
+  template <size_t N>
+  int Find(const char (&ranges)[N]) noexcept {
+    auto ch = Approach(ranges);
+    self().Consume(1);
+    return ch;
+  }
+
+#define COMPARE_CHARS(n)                           \
+  if (!CompareChars(sp[n], ranges)) [[unlikely]] { \
+    self().Consume(n);                             \
+    return static_cast<unsigned char>(sp[n]);      \
+  }
+
+  template <size_t N>
+  int Skip(const char (&ranges)[N]) noexcept {
+    if constexpr (N == 0) {
+      return 0;
+    }
+    while (true) {
+#ifdef ENABLE_SSE
+      auto sp = self().Peek(16);
+      if (sp.empty()) return 0;
+      if (sp.size() == 16) {
+        __m128i r16 =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(ranges));
+        __m128i b16 =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(sp.data()));
+        const auto pos = _mm_cmpestri(
+            r16, N, b16, 16,
+            _SIDD_LEAST_SIGNIFICANT | _SIDD_CMP_EQUAL_ANY |
+                _SIDD_NEGATIVE_POLARITY | _SIDD_UBYTE_OPS);
+        self().Consume(pos);
+        if (pos != 16) [[unlikely]] {
+          return static_cast<unsigned char>(sp[pos]);
+        }
+        continue;
+      }
+#else
+      auto sp = self().Peek(8);
+      if (sp.empty()) return 0;
+      if (sp.size() == 8) {
+        COMPARE_CHARS(0);
+        COMPARE_CHARS(1);
+        COMPARE_CHARS(2);
+        COMPARE_CHARS(3);
+        COMPARE_CHARS(4);
+        COMPARE_CHARS(5);
+        COMPARE_CHARS(6);
+        COMPARE_CHARS(7);
+        self().Consume(8);
+        continue;
+      }
+#endif
+      for (size_t i = 0; i < sp.size(); ++i) [[unlikely]] {
+        COMPARE_CHARS(i);
+      }
+      self().Consume(sp.size());
+    }
   }
 
 #undef COMPARE_CHARS

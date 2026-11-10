@@ -5,6 +5,9 @@
 #ifndef SCCOMMON_STREAM_BYTE_SOURCE_H
 #define SCCOMMON_STREAM_BYTE_SOURCE_H
 
+#include <iostream>
+#include <span>
+
 namespace sc::io {
 
 class StreamByteSource {

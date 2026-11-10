@@ -5,25 +5,15 @@
 #ifndef SCCOMMON_BUFFERED_SCANNER_H
 #define SCCOMMON_BUFFERED_SCANNER_H
 
-#include <algorithm>
-#include <stdexcept>
-#include <vector>
+#include <array>
+#include <string>
+#include <string_view>
 
 #include "byte_source.h"
 #include "scanner.h"
 #include "scanner_abilities.h"
 
 namespace sc::io {
-
-namespace detail {
-
-struct A {};
-struct B {};
-
-template <typename T>
-concept Buf = std::same_as<T, A> || std::same_as<T, B>;
-
-}  // namespace detail
 
 template <ByteSource IByteSource, size_t kBufSize = 1024>
   requires(kBufSize > 0 && kBufSize <= 1024)
@@ -32,187 +22,183 @@ class BufferedScanner
  public:
   static constexpr size_t kBufferSize{kBufSize};
 
-  explicit BufferedScanner(IByteSource& source) : source_(source) {
-    buf_.resize(2 * kBufSize);
-    LoadBuf<detail::A>();
-  }
+  explicit BufferedScanner(IByteSource& source) : source_(source) {}
 
   [[nodiscard]] bool Eof() const noexcept {
-    return source_end_ && next_ == GetCurrentEnd();
+    return source_end_ && Available() == 0;
   }
 
   [[nodiscard]] size_t Available() const noexcept {
-    size_t n = GetCurrentEnd() - next_;
-    if (HasPreload()) {
-      n += IsPosInA() ? buf_end_b_ - kBufSize : buf_end_a_;
+    if (buf_gen_ == 0) return 0;
+    auto n = buf_end_[CurrentSlot()] - next_;
+    if (const auto other = CurrentSlot() ^ 1;
+        buf_gen_mark_[other] == buf_gen_ + 1) {
+      n += buf_end_[other] - SlotBase(other);
     }
     return n;
   }
 
-  std::span<char> Peek(size_t n) noexcept {
-    const auto available = GetCurrentEnd() - next_;
-    if (n <= available) [[likely]] {
-      return {buf_.data() + next_, n};
-    }
-    if (n > kBufSize) {
-      n = kBufSize;
-    }
-    if (source_end_) {
-      return {buf_.data() + next_, available};
-    }
-    if (IsPosInA()) {
-      LoadBuf<detail::B>(n - available);
-      return {buf_.data() + next_, std::min(n, buf_end_a_ - next_)};
-    }
-    std::ranges::copy_n(buf_.begin() + next_, available, buf_.begin());
-    LoadBuf<detail::A>(available);
-    next_ = 0;
-    ++buf_gen_;
-    return {buf_.data(), std::min(n, buf_end_b_)};
+  int Peek() noexcept {
+    return EnsureCurrent() ? static_cast<unsigned char>(buf_[next_]) : -1;
   }
 
-  size_t Consume(size_t n) noexcept {
-    const auto end = GetCurrentEnd();
-    if (next_ + n < end) [[likely]] {
-      next_ += n;
-      return n;
-    }
-    if (!HasPreload()) {  // 没有预加载
-      n = end - next_;
-      next_ = end;
-      return n;
-    }
-    if (IsPosInA()) {
-      n = std::min(n, buf_.size() - next_);
-      next_ += n;
-    } else {
-      const auto rest = buf_end_b_ - next_;
-      n = std::min(n - rest, kBufSize);
-      next_ = n;
-      n += rest;
-    }
-    ++buf_gen_;
-    return n;
+  std::string_view Peek(size_t n) noexcept {
+    const auto available = Ensure<false>(n);
+    return {buf_.data() + next_, available};
   }
 
+  size_t Consume(size_t n) noexcept { return Ensure<true>(n); }
+
+  int Read() noexcept {
+    return EnsureCurrent() ? static_cast<unsigned char>(buf_[next_++]) : -1;
+  }
+
+  template <bool kMove>
   size_t Ensure(size_t n) noexcept {
-    const auto available_n = Available();
-    if (n <= available_n) [[likely]] {
-      return n;
+    if (n == 0) return 0;
+    if constexpr (!kMove) {
+      EnsureCurrent();
+      return std::min(n, buf_end_[CurrentSlot()] - next_);
     }
-    if (HasPreload() || source_end_) {
-      return available_n;
+    size_t result{};
+    while (result < n && EnsureCurrent()) {
+      const auto consume_n =
+          std::min(n - result, buf_end_[CurrentSlot()] - next_);
+      next_ += consume_n;
+      result += consume_n;
     }
-    size_t ensured_n{available_n};
-    if (IsPosInA()) {
-      ensured_n += LoadBuf<detail::B>();
-    } else {
-      ensured_n += LoadBuf<detail::A>();
-    }
-    return std::min(n, ensured_n);
+    return result;
   }
 
-  [[nodiscard]] ScannerCheckpoint Save() const noexcept {
+  [[nodiscard]] BufPos Save() noexcept {
+    Ensure<false>(1);
     return {.offset = next_, .gen = buf_gen_};
   }
 
-  bool Restore(ScannerCheckpoint cp) noexcept {
-    if (cp.gen > buf_gen_) [[unlikely]] {  // 不允许向后
-      return false;
-    }
-    if (cp.gen == buf_gen_) {
-      if (IsPosInA()) {
-        if (!IsValidOffset<detail::A>(cp.offset)) {
-          return false;
-        }
-      } else if (!IsValidOffset<detail::B>(cp.offset)) {
+  bool Restore(BufPos cp) noexcept {
+    if (!IsValidPos(cp)) return false;
+    buf_gen_ = cp.gen;
+    next_ = cp.offset;
+    return true;
+  }
+
+  bool Retract(size_t n = 1) noexcept {
+    if (n == 0) return true;
+    if (buf_gen_ == 0) return false;
+
+    auto offset = next_;
+    auto gen = buf_gen_;
+    if (const auto used = offset - SlotBase(CurrentSlot()); n > used) {
+      n -= used;
+      if (gen == 1)
         return false;
-      }
-      next_ = cp.offset;
-      return true;
-    }
-    if (cp.gen == buf_gen_ - 1) {
-      if (buf_gen_ == 1) {
+      --gen;
+      const auto slot = SlotOf(gen);
+      offset = buf_end_[slot];
+      if (n > offset - SlotBase(slot))
         return false;
-      }
-      if (IsPosInA()) {
-        if (!IsValidOffset<detail::B>(cp.offset)) {
-          return false;
-        }
-      } else if (!IsValidOffset<detail::A>(cp.offset)) {
-        return false;
-      }
-      next_ = cp.offset;
-      buf_gen_ = cp.gen;
-      return true;
     }
-    return false;
+    return Restore({.offset = offset - n, .gen = gen});
+  }
+
+  std::string_view CaptureSegment(BufPos begin, BufPos end) noexcept {
+    if (!IsValidPos(begin) || !IsValidPos(end) || begin.gen > end.gen ||
+        begin.offset > end.offset) {
+      return {};
+    }
+    return {buf_.data() + begin.offset, end.offset - begin.offset};
+  }
+
+  [[nodiscard]] std::string Capture(BufPos begin, BufPos end) const {
+    if (!IsValidPos(begin) || !IsValidPos(end)) return {};
+    if (begin.gen == end.gen) {
+      if (begin.offset >= end.offset) return {};
+      return {buf_.data() + begin.offset, end.offset - begin.offset};
+    }
+    if (end.gen != begin.gen + 1) return {};
+
+    const auto begin_slot = SlotOf(begin.gen);
+    const auto end_slot = SlotOf(end.gen);
+    const auto begin_end = buf_end_[begin_slot];
+    const auto end_begin = SlotBase(end_slot);
+    std::string result;
+    result.reserve(begin_end - begin.offset + end.offset - end_begin);
+    result.append(buf_.data() + begin.offset, begin_end - begin.offset);
+    result.append(buf_.data() + end_begin, end.offset - end_begin);
+    return result;
   }
 
   [[nodiscard]] size_t buf_gen() const noexcept { return buf_gen_; }
   [[nodiscard]] size_t buf_load_count() const noexcept {
     return buf_load_count_;
   }
-  [[nodiscard]] size_t buf_end_a() const noexcept { return buf_end_a_; }
-  [[nodiscard]] size_t buf_end_b() const noexcept { return buf_end_b_; }
+  [[nodiscard]] size_t buf_end_a() const noexcept { return buf_end_[0]; }
+  [[nodiscard]] size_t buf_end_b() const noexcept { return buf_end_[1]; }
 
  private:
-  [[nodiscard]] bool IsPosInA() const noexcept { return buf_gen_ & 1; }
+  [[nodiscard]] static size_t SlotOf(size_t gen) noexcept {
+    return gen & 1 ? 0 : 1;
+  }
 
-  template <detail::Buf T>
-  size_t LoadBuf(const size_t offset = 0) noexcept {
-    size_t copy_begin{offset};
-    if constexpr (std::is_same_v<T, detail::B>) {
-      copy_begin += kBufSize;
-    }
-    const auto req_n = kBufSize - offset;
+  [[nodiscard]] size_t CurrentSlot() const noexcept { return SlotOf(buf_gen_); }
+
+  [[nodiscard]] static size_t SlotBase(size_t slot) noexcept {
+    return slot * kBufSize;
+  }
+
+  void LoadCurrent() noexcept {
+    const auto slot = CurrentSlot();
+    const auto base = SlotBase(slot);
     const auto loaded_n =
-        source_.Read(std::span{buf_.data() + copy_begin, req_n});
+        source_.Read(std::span{buf_.data() + base, kBufSize});
     ++buf_load_count_;
-    GetEnd<T>() = copy_begin + loaded_n;
-    if (loaded_n != req_n) {
-      source_end_ = true;
-    }
-    return loaded_n;
+    buf_end_[slot] = base + loaded_n;
+    buf_gen_mark_[slot] = buf_gen_;
+    source_end_ = loaded_n != kBufSize;
   }
 
-  template <detail::Buf T>
-  size_t& GetEnd() {
-    if constexpr (std::is_same_v<T, detail::A>) {
-      return buf_end_a_;
+  bool Advance() noexcept {
+    const auto next_gen = buf_gen_ + 1;
+    const auto slot = SlotOf(next_gen);
+    if (buf_gen_mark_[slot] != next_gen) {
+      if (source_end_) return false;
+      buf_gen_ = next_gen;
+      next_ = SlotBase(slot);
+      LoadCurrent();
     } else {
-      return buf_end_b_;
+      buf_gen_ = next_gen;
+      next_ = SlotBase(slot);
     }
+    return next_ < buf_end_[slot];
   }
 
-  [[nodiscard]] size_t GetCurrentEnd() const noexcept {
-    return IsPosInA() ? buf_end_a_ : buf_end_b_;
-  }
-
-  [[nodiscard]] size_t GetOtherEnd() const noexcept {
-    return IsPosInA() ? buf_end_b_ : buf_end_a_;
-  }
-
-  [[nodiscard]] bool HasPreload() const noexcept {
-    return (buf_gen_ & 1) != (buf_load_count_ & 1);
-  }
-
-  template <detail::Buf T>
-  [[nodiscard]] bool IsValidOffset(size_t offset) const noexcept {
-    if constexpr (std::is_same_v<T, detail::A>) {
-      return offset < kBufSize;
-    } else {
-      return offset >= kBufSize && offset < buf_.size();
+  bool EnsureCurrent() noexcept {
+    if (buf_gen_ == 0) [[unlikely]] {
+      buf_gen_ = 1;
+      LoadCurrent();
+    } else if (next_ == buf_end_[CurrentSlot()]) [[unlikely]] {
+      return Advance();
     }
+    return next_ < buf_end_[CurrentSlot()];
   }
 
-  std::vector<char> buf_;
+  [[nodiscard]] bool IsValidPos(BufPos pos) const noexcept {
+    if (pos.gen == 0 || pos.gen > buf_gen_ || buf_gen_ - pos.gen > 1) {
+      return false;
+    }
+    const auto slot = SlotOf(pos.gen);
+    if (buf_gen_mark_[slot] != pos.gen) return false;
+    const auto end = pos.gen == buf_gen_ ? next_ : buf_end_[slot];
+    return pos.offset >= SlotBase(slot) && pos.offset <= end;
+  }
+
+  std::array<char, 2 * kBufSize> buf_;
   IByteSource& source_;
-  size_t buf_gen_{1};         // 当前所在缓冲区代数，只有Consume修改
-  size_t buf_load_count_{0};  // 缓冲区的加载次数
+  std::array<size_t, 2> buf_end_{};
+  std::array<size_t, 2> buf_gen_mark_{};
+  size_t buf_gen_{0};
+  size_t buf_load_count_{0};
   size_t next_{0};
-  size_t buf_end_a_{0};
-  size_t buf_end_b_{0};
   bool source_end_{false};
 };
 

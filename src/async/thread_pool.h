@@ -15,12 +15,8 @@
 namespace sc::async {
 
 class ThreadPool {
-public:
-  enum State {
-    kRunning,
-    kPaused,
-    kStopped
-  };
+ public:
+  enum State { kRunning, kPaused, kStopped };
 
   explicit ThreadPool(
       std::uint32_t threads = std::thread::hardware_concurrency()) {
@@ -44,7 +40,7 @@ public:
       -> std::future<std::invoke_result_t<F, Args...>> {
     using ReturnType = std::invoke_result_t<F, Args...>;
     auto task = std::make_shared<std::packaged_task<ReturnType()>>(
-            std::bind(std::forward<F>(f), std::forward<Args>(args)...));
+        std::bind(std::forward<F>(f), std::forward<Args>(args)...));
     auto future = task->get_future();
     {
       std::unique_lock lock(mutex_worker_);
@@ -63,7 +59,7 @@ public:
       state_.store(kStopped, std::memory_order_relaxed);
     }
     cv_queue_.notify_all();
-    workers_.clear(); //jthread析构自动join
+    workers_.clear();  // jthread析构自动join
   }
 
   void Pause() {
@@ -139,7 +135,7 @@ public:
   std::queue<std::function<void()>> tasks_;
   std::atomic<State> state_{kRunning};
   std::atomic<std::size_t> pending_tasks_{0};
-  mutable std::mutex mutex_worker_; // 保护工作线程的状态判断和取任务
+  mutable std::mutex mutex_worker_;  // 保护工作线程的状态判断和取任务
   std::condition_variable cv_finished_;
   std::condition_variable cv_queue_;
 };
