@@ -68,6 +68,15 @@ class ThreadPool {
     state_.store(kPaused, std::memory_order_relaxed);
   }
 
+  void PauseAndWait() {
+    std::unique_lock lock(mutex_worker_);
+    EnsureNotStopped();
+    state_.store(kPaused, std::memory_order_relaxed);
+    cv_finished_.wait(lock, [this] {
+      return pending_tasks_.load(std::memory_order_acquire) == tasks_.size();
+    });
+  }
+
   void Resume() {
     {
       std::unique_lock lock(mutex_worker_);
@@ -116,12 +125,12 @@ class ThreadPool {
       }
       // 执行任务
       task();
-      // 任务完成后减少计数
-      // release 确保完成后才更新原子量
-      if (pending_tasks_.fetch_sub(1, std::memory_order_release) == 1) {
-        // 如果减之前是 1，说明所有任务已完成，通知等待者
-        cv_finished_.notify_all();
+      {
+        // 确保PauseAndWait进入等待后，再减小计数
+        std::unique_lock lock(mutex_worker_);
+        pending_tasks_.fetch_sub(1, std::memory_order_release);
       }
+      cv_finished_.notify_all();
     }
   }
 

@@ -53,6 +53,41 @@ TEST(ThreadPoolTest, StartAndStop) {
   std::cout << "已完成" << std::endl;
 }
 
+TEST(ThreadPoolTest, PauseAndWaitWaitsOnlyForRunningTasks) {
+  ThreadPool pool(1);
+  std::promise<void> started;
+  std::promise<void> release;
+  std::atomic<bool> queued_started{false};
+
+  auto running = pool.Enqueue([&] {
+    started.set_value();
+    release.get_future().wait();
+    return 1;
+  });
+  started.get_future().wait();
+  auto queued = pool.Enqueue([&] {
+    queued_started.store(true, std::memory_order_relaxed);
+    return 2;
+  });
+
+  auto paused = std::async(std::launch::async, [&] { pool.PauseAndWait(); });
+  EXPECT_EQ(std::future_status::timeout,
+            paused.wait_for(std::chrono::milliseconds(20)));
+  release.set_value();
+  EXPECT_EQ(1, running.get());
+  EXPECT_EQ(std::future_status::ready,
+            paused.wait_for(std::chrono::seconds(1)));
+  paused.get();
+  EXPECT_EQ(ThreadPool::kPaused, pool.state());
+  EXPECT_EQ(1u, pool.pending_tasks());
+  EXPECT_FALSE(queued_started.load(std::memory_order_relaxed));
+
+  pool.Resume();
+  EXPECT_EQ(2, queued.get());
+  pool.WaitForAll();
+  EXPECT_TRUE(queued_started.load(std::memory_order_relaxed));
+}
+
 TEST(ThreadPoolTest, PauseAndResume) {
   for (int round = 0; round < kRounds; ++round) {
     ThreadPool pool(kWorkerCount);
