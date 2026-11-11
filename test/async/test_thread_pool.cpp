@@ -53,6 +53,31 @@ TEST(ThreadPoolTest, StartAndStop) {
   std::cout << "已完成" << std::endl;
 }
 
+TEST(ThreadPoolTest, StopDropsQueuedWithoutWaiting) {
+  ThreadPool pool(1);
+  std::promise<void> started;
+  std::promise<void> release;
+
+  auto running = pool.Enqueue([&] {
+    started.set_value();
+    release.get_future().wait();
+    return 1;
+  });
+  started.get_future().wait();
+  auto queued = pool.Enqueue([] { return 2; });
+
+  pool.Stop();
+  EXPECT_EQ(ThreadPool::kStopped, pool.state());
+  EXPECT_EQ(1u, pool.pending_tasks());
+  EXPECT_THROW(queued.get(), std::future_error);
+  EXPECT_THROW(pool.Enqueue([] { return 3; }), std::runtime_error);
+
+  release.set_value();
+  EXPECT_EQ(1, running.get());
+  pool.WaitForAll();
+  EXPECT_EQ(0u, pool.pending_tasks());
+}
+
 TEST(ThreadPoolTest, PauseAndWaitWaitsOnlyForRunningTasks) {
   ThreadPool pool(1);
   std::promise<void> started;

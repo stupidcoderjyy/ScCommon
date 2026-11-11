@@ -28,7 +28,9 @@ class ThreadPool {
   }
 
   ~ThreadPool() {
-    Stop();  // 统一停止并等待线程结束
+    Stop();
+    WaitForAll();
+    workers_.clear();
   }
 
   ThreadPool(const ThreadPool&) = delete;
@@ -54,12 +56,13 @@ class ThreadPool {
   }
 
   void Stop() {
-    {
-      std::unique_lock lock(mutex_worker_);
-      state_.store(kStopped, std::memory_order_relaxed);
-    }
+    std::unique_lock lock(mutex_worker_);
+    state_.store(kStopped, std::memory_order_relaxed);
+    const auto discarded = tasks_.size();
+    decltype(tasks_) empty_tasks;
+    tasks_.swap(empty_tasks);
+    pending_tasks_.fetch_sub(discarded, std::memory_order_release);
     cv_queue_.notify_all();
-    workers_.clear();  // jthread析构自动join
   }
 
   void Pause() {
@@ -140,13 +143,13 @@ class ThreadPool {
     }
   }
 
-  std::vector<std::jthread> workers_;
   std::queue<std::function<void()>> tasks_;
   std::atomic<State> state_{kRunning};
   std::atomic<std::size_t> pending_tasks_{0};
   mutable std::mutex mutex_worker_;  // 保护工作线程的状态判断和取任务
   std::condition_variable cv_finished_;
   std::condition_variable cv_queue_;
+  std::vector<std::jthread> workers_;
 };
 
 }  // namespace sc::async
