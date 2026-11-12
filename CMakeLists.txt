@@ -29,6 +29,7 @@ install(DIRECTORY
     ${CMAKE_CURRENT_SOURCE_DIR}/src/stringify
     ${CMAKE_CURRENT_SOURCE_DIR}/src/async
     ${CMAKE_CURRENT_SOURCE_DIR}/src/io
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/cmd
     DESTINATION include
     FILES_MATCHING
     PATTERN "*.h"

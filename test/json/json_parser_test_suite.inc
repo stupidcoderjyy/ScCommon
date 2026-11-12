@@ -1251,6 +1251,25 @@ TEST(SC_JSON_TEST_SUITE_NAME, GetScalarsReturnsValue) {
   EXPECT_EQ(42, hit.value_or(0));
 }
 
+TEST(SC_JSON_TEST_SUITE_NAME, Uint16RoundTrip) {
+  JsonOwner<SC_JSON_TYPE> owner(
+      std::string_view(R"({"value":65535,"overflow":65536,"negative":-1})"));
+  JsonView view(owner);
+
+  EXPECT_EQ(std::uint16_t{65535},
+            (view.Get<std::uint16_t, Required>("value"_p)));
+  EXPECT_EQ(0, (view.Get<std::uint16_t, Optional>("overflow"_p)));
+  EXPECT_EQ(0, (view.Get<std::uint16_t, Optional>("negative"_p)));
+
+  JsonWriter writer(owner);
+  writer.Set("value", std::uint16_t{42});
+  writer.Set("values", std::vector<std::uint16_t>{0, 1, 65535});
+
+  EXPECT_EQ(42, (view.Get<std::uint16_t, Required>("value"_p)));
+  EXPECT_EQ((std::vector<std::uint16_t>{0, 1, 65535}),
+            (view.Get<std::vector<std::uint16_t>, Required>("values"_p)));
+}
+
 TEST(SC_JSON_TEST_SUITE_NAME, GetRequiredReportsErrors) {
   using ErrorHandler = SC_JSON_CONCAT(ErrorHandler_, SC_JSON_TEST_SUITE_NAME);
   ErrorHandler handler;

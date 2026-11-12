@@ -42,8 +42,7 @@ class ScannerAbilities {
       auto sp = self().Peek(16);
       if (sp.empty()) return 0;
       if (sp.size() == 16) {
-        __m128i r16 =
-            _mm_loadu_si128(reinterpret_cast<const __m128i*>(ranges));
+        __m128i r16 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ranges));
         __m128i b16 =
             _mm_loadu_si128(reinterpret_cast<const __m128i*>(sp.data()));
         const auto pos = _mm_cmpestri(
@@ -103,14 +102,13 @@ class ScannerAbilities {
       auto sp = self().Peek(16);
       if (sp.empty()) return 0;
       if (sp.size() == 16) {
-        __m128i r16 =
-            _mm_loadu_si128(reinterpret_cast<const __m128i*>(ranges));
+        __m128i r16 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ranges));
         __m128i b16 =
             _mm_loadu_si128(reinterpret_cast<const __m128i*>(sp.data()));
-        const auto pos = _mm_cmpestri(
-            r16, N, b16, 16,
-            _SIDD_LEAST_SIGNIFICANT | _SIDD_CMP_EQUAL_ANY |
-                _SIDD_NEGATIVE_POLARITY | _SIDD_UBYTE_OPS);
+        const auto pos =
+            _mm_cmpestri(r16, N, b16, 16,
+                         _SIDD_LEAST_SIGNIFICANT | _SIDD_CMP_EQUAL_ANY |
+                             _SIDD_NEGATIVE_POLARITY | _SIDD_UBYTE_OPS);
         self().Consume(pos);
         if (pos != 16) [[unlikely]] {
           return static_cast<unsigned char>(sp[pos]);

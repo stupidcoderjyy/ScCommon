@@ -90,13 +90,11 @@ class BufferedScanner
     auto gen = buf_gen_;
     if (const auto used = offset - SlotBase(CurrentSlot()); n > used) {
       n -= used;
-      if (gen == 1)
-        return false;
+      if (gen == 1) return false;
       --gen;
       const auto slot = SlotOf(gen);
       offset = buf_end_[slot];
-      if (n > offset - SlotBase(slot))
-        return false;
+      if (n > offset - SlotBase(slot)) return false;
     }
     return Restore({.offset = offset - n, .gen = gen});
   }
@@ -149,8 +147,7 @@ class BufferedScanner
   void LoadCurrent() noexcept {
     const auto slot = CurrentSlot();
     const auto base = SlotBase(slot);
-    const auto loaded_n =
-        source_.Read(std::span{buf_.data() + base, kBufSize});
+    const auto loaded_n = source_.Read(std::span{buf_.data() + base, kBufSize});
     ++buf_load_count_;
     buf_end_[slot] = base + loaded_n;
     buf_gen_mark_[slot] = buf_gen_;

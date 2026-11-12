@@ -273,6 +273,17 @@ class JsonWriteMixin {
                                         static_cast<std::int64_t>(value)) !=
                nullptr;
       }
+    } else if constexpr (std::is_integral_v<T> &&
+                         !std::is_same_v<T, bool> &&
+                         std::is_signed_v<T>) {
+      return JsonTraits<Json>::Append(*self().owner(), array,
+                                      static_cast<std::int64_t>(value)) !=
+             nullptr;
+    } else if constexpr (std::is_integral_v<T> &&
+                         !std::is_same_v<T, bool>) {
+      return JsonTraits<Json>::Append(*self().owner(), array,
+                                      static_cast<std::uint64_t>(value)) !=
+             nullptr;
     } else if constexpr (reflect::is_reflectable_v<T>) {
       Json* child = JsonTraits<Json>::AppendObject(*self().owner(), array);
       return child != nullptr && WriteFields<Policy>(*child, value);

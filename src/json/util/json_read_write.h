@@ -5,6 +5,7 @@
 #ifndef SCCOMMON_JSON_READ_WRITE_H
 #define SCCOMMON_JSON_READ_WRITE_H
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -97,6 +98,25 @@ struct Extractor {
       return JsonTraits<Json>::GetInt64(json, val);
     } else if constexpr (std::is_same_v<T, std::uint64_t>) {
       return JsonTraits<Json>::GetUint64(json, val);
+    } else if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool> &&
+                         std::is_signed_v<T>) {
+      std::int64_t raw{};
+      if (!JsonTraits<Json>::GetInt64(json, raw) ||
+          raw < (std::numeric_limits<T>::min)() ||
+          raw > (std::numeric_limits<T>::max)()) {
+        return false;
+      }
+      val = static_cast<T>(raw);
+      return true;
+    } else if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool> &&
+                         std::is_unsigned_v<T>) {
+      std::uint64_t raw{};
+      if (!JsonTraits<Json>::GetUint64(json, raw) ||
+          raw > static_cast<std::uint64_t>((std::numeric_limits<T>::max)())) {
+        return false;
+      }
+      val = static_cast<T>(raw);
+      return true;
     } else if constexpr (std::is_same_v<T, double>) {
       return JsonTraits<Json>::GetDouble(json, val);
     } else if constexpr (std::is_same_v<T, std::string_view>) {
@@ -185,6 +205,15 @@ struct Injector {
       return JsonTraits<Json>::AddInt64(owner, parent, name,
                                         static_cast<std::int64_t>(val));
     } else if constexpr (detail::is_uint64_v<ValueType>) {
+      return JsonTraits<Json>::AddUint64(owner, parent, name,
+                                         static_cast<std::uint64_t>(val));
+    } else if constexpr (std::is_integral_v<ValueType> &&
+                         !std::is_same_v<ValueType, bool> &&
+                         std::is_signed_v<ValueType>) {
+      return JsonTraits<Json>::AddInt64(owner, parent, name,
+                                        static_cast<std::int64_t>(val));
+    } else if constexpr (std::is_integral_v<ValueType> &&
+                         !std::is_same_v<ValueType, bool>) {
       return JsonTraits<Json>::AddUint64(owner, parent, name,
                                          static_cast<std::uint64_t>(val));
     } else if constexpr (std::is_same_v<T, double>) {
