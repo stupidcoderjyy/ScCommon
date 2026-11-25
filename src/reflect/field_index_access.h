@@ -1,36 +1,29 @@
 //
-// Created by jiangyuyun3 on 2026/10/20.
+// Created by jiangyuyun3 on 2026/11/16.
 //
 
-#ifndef SCCOMMON_FIELD_INDEX_ACCESS_H
-#define SCCOMMON_FIELD_INDEX_ACCESS_H
-
-#include <cstddef>
+#pragma once
 #include <tuple>
-#include <type_traits>
-#include <utility>
 
-#include "field_counter.h"
+#include "field_count.h"
 
 namespace sc::reflect::detail {
 
-static_assert(kMaxFields == 64, "reflect: index table must cover kMaxFields");
-
 #define REFLECT_DETAIL_GET_CASE(N, ...)        \
-  else if constexpr (n == N) {                 \
-    auto& [__VA_ARGS__] = value;               \
+  else if constexpr (kN == N) {                \
+    auto& [__VA_ARGS__] = val;                 \
     return std::get<I>(std::tie(__VA_ARGS__)); \
   }
 
-template <std::size_t I, typename T>
-constexpr auto& GetFieldImpl(T& value) noexcept {
+template <typename T, size_t I>
+constexpr auto& GetFieldRef(T& val) noexcept {
   using U = std::remove_cv_t<T>;
-  constexpr auto n = FieldCount<U>();
-  static_assert(I < n, "reflect: index out of range");
-  static_assert(n > 0, "reflect: no fields");
-  if constexpr (n == 1) {
-    auto& [a] = value;
-    return std::get<I>(std::tie(a));
+  constexpr auto kN = CountFields<U>();
+  static_assert(I < kN, "sc::reflect: index out of range");
+  static_assert(kN > 0, "sc::reflect: no fields");
+  if constexpr (kN == 1) {
+    auto& [a] = val;                  // 将聚合体展开成结构化绑定
+    return std::get<I>(std::tie(a));  // 使用std::tuple访问第I个元素
   }
   // clang-format off
   REFLECT_DETAIL_GET_CASE(2, a1, a2)
@@ -101,20 +94,9 @@ constexpr auto& GetFieldImpl(T& value) noexcept {
 
 #undef REFLECT_DETAIL_GET_CASE
 
-template <std::size_t I, typename T>
-constexpr auto& GetFieldAt(T& value) noexcept {
-  return GetFieldImpl<I>(value);
-}
-
-template <std::size_t I, typename T>
-constexpr const auto& GetFieldAt(const T& value) noexcept {
-  return GetFieldImpl<I>(value);
-}
-
-template <std::size_t I, typename T>
-using FieldType =
-    std::remove_reference_t<decltype(GetFieldImpl<I>(std::declval<T&>()))>;
+// 获取T类型的第I个字段类型（移除引用）
+template <typename T, size_t I>
+using PureFieldType =
+    std::remove_reference_t<decltype(GetFieldRef<T, I>(std::declval<T&>()))>;
 
 }  // namespace sc::reflect::detail
-
-#endif  // SCCOMMON_FIELD_INDEX_ACCESS_H

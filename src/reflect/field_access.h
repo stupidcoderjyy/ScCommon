@@ -1,144 +1,142 @@
 //
-// Created by jiangyuyun3 on 2026/10/20.
+// Created by jiangyuyun3 on 2026/11/16.
 //
 
-#ifndef SCCOMMON_FIELD_ACCESS_H
-#define SCCOMMON_FIELD_ACCESS_H
+#pragma once
 
-#include <cstddef>
-#include <memory>
-#include <string_view>
-#include <tuple>
-#include <type_traits>
-#include <utility>
-
-#include "field_counter.h"
+#include "../common/index_list.h"
+#include "../common/static_string.h"
+#include "field_alias.h"
 #include "field_index_access.h"
 #include "field_name_access.h"
 
 namespace sc::reflect {
 
-template <typename T, typename F>
+namespace detail {
+
+// 在前置断言全通过的情况下才实例化CountFields
+template <typename T>
+consteval bool IsReflectable() {
+  if constexpr (std::is_aggregate_v<T> && !std::is_reference_v<T> &&
+                !std::is_union_v<T> && !std::is_array_v<T>) {
+    return CountFields<T>() > 0;
+  }
+  return false;
+}
+
+}  // namespace detail
+
+// 类型T是否支持字段访问
+template <typename T>
+inline constexpr bool is_reflectable_v = detail::IsReflectable<T>();
+
+namespace detail {
+
+template <typename /*T*/, typename /*F*/>
 struct FieldInfo {
   std::string_view name;
+  std::string_view alias;
 };
 
-namespace detail {
-
-template <typename T, bool = std::is_aggregate_v<T> &&
-                             !std::is_reference_v<T> && !std::is_union_v<T> &&
-                             !std::is_array_v<T>>
-struct IsReflectable : std::false_type {};
-
-template <typename T>
-struct IsReflectable<T, true> : std::bool_constant<(FieldCount<T>() > 0)> {};
-
-}  // namespace detail
-
-template <typename T>
-inline constexpr bool is_reflectable_v = detail::IsReflectable<T>::value;
-
-template <std::size_t I, typename T>
-consteval std::string_view FieldName() noexcept {
-  return detail::ParseFieldNameChecked<
-      T, std::addressof(detail::GetFieldAt<I, T>(detail::FakeObject<T>()))>();
-}
-
-namespace detail {
-
-template <typename T, std::size_t I>
+// 生成类型T的第I个字段信息
+template <typename T, size_t I>
+  requires is_reflectable_v<T>
 consteval auto MakeFieldInfo() {
-  using F = FieldType<I, T>;
-  return FieldInfo<T, F>{FieldName<I, T>()};
+  using PF = PureFieldType<T, I>;
+  constexpr auto kName = ParseFieldName<T, I>();
+  constexpr auto kAlias = MapFieldNameToAlias<T>(kName);
+  return FieldInfo<T, PF>{kName, kAlias};
 }
 
-template <typename T, std::size_t... I>
-consteval auto MakeFieldInfos(std::index_sequence<I...>) {
-  return std::tuple{MakeFieldInfo<T, I>()...};
+// 生成类型T的全部字段信息
+template <typename T>
+  requires is_reflectable_v<T>
+consteval auto MakeFieldInfos() {
+  constexpr auto kFieldsSize = CountFields<T>();
+  return IndexList<kFieldsSize>::Handle(
+      []<size_t... I> { return std::tuple{MakeFieldInfo<T, I>()...}; });
+}
+
+template <typename T>
+  requires is_reflectable_v<T>
+struct TypeDescriptor {
+  static constexpr auto kInfos = MakeFieldInfos<T>();
+  static constexpr auto kFieldSize = CountFields<T>();
+};
+
+// 获取第I个字段的字段信息
+template <typename T, size_t I>
+  requires is_reflectable_v<T> && (I < TypeDescriptor<T>::kFieldSize)
+consteval auto FieldInfoAt() {
+  return std::get<I>(TypeDescriptor<T>::kInfos);
+}
+
+// 获取名称为S的字段的索引
+template <typename T>
+constexpr size_t LocateField(std::string_view name) {
+  constexpr auto kFieldsSize = TypeDescriptor<T>::kFieldSize;
+  constexpr auto kIdx = IndexList<kFieldsSize>::Handle([&]<size_t... I> {
+    size_t i;
+    ((i = name == FieldInfoAt<T, I>().name ? I : kFieldsSize), ...);
+    return i;
+  });
+  if constexpr (kIdx == kFieldsSize) {
+    static_assert(false, "sc::reflect: index out of bound");
+  }
+  return kIdx;
+}
+
+// 获取名称为S的字段的信息
+template <typename T>
+constexpr auto FieldInfoAt(std::string_view name) {
+  constexpr auto kFieldsSize = TypeDescriptor<T>::kFieldSize;
+  constexpr size_t kPos = LocateField<T>(name);
+  return FieldInfoAt<T, kPos>();
 }
 
 }  // namespace detail
 
+//
+// 字段访问器
+//
+// 获取第I个字段的名称
+template <typename T, size_t I>
+consteval std::string_view GetFieldName() {
+  return detail::FieldInfoAt<T, I>().name;
+}
+
+// 从索引获取字段引用
+template <typename T, size_t I>
+constexpr auto& GetFieldRef(T& val) {
+  return detail::GetFieldRef<T, I>(val);
+}
+
+// 从字段名获取字段引用
 template <typename T>
-struct Descriptor {
-  static constexpr auto fields() {
-    static_assert(is_reflectable_v<T>,
-                  "reflect: only non-empty aggregate types are reflectable "
-                  "(no base classes, private members, bit-fields or unions)");
-    return detail::MakeFieldInfos<T>(
-        std::make_index_sequence<FieldCount<T>()>{});
-  }
-};
-
-template <common::FixedString S, typename T, std::size_t... I>
-consteval std::size_t FindFieldIndex(std::index_sequence<I...>) {
-  constexpr auto fields = Descriptor<T>::fields();
-  auto i = sizeof...(I);
-  ((std::get<I>(fields).name == S.view() ? (i = I, true) : false), ...);
-  if (i != sizeof...(I)) {
-    return i;
-  }
-  constexpr auto alias = detail::AliasFieldName<S, T>();
-  ((std::get<I>(fields).name == alias ? (i = I, true) : false), ...);
-  return i;
+constexpr auto& GetFieldRef(std::string_view name, T& val) {
+  constexpr auto kPos = detail::LocateField<T>(name);
+  return GetFieldRef<T, kPos>(val);
 }
 
-template <common::FixedString S, typename T>
-consteval auto GetFieldInfo() {
-  static_assert(is_reflectable_v<T>,
-                "reflect: only non-empty aggregate types are reflectable "
-                "(no base classes, private members, bit-fields or unions)");
-  constexpr auto n = FieldCount<T>();
-  constexpr auto i = FindFieldIndex<S, T>(std::make_index_sequence<n>{});
-  static_assert(i < n, "reflect: no field with the given name");
-  return std::get<i>(Descriptor<T>::fields());
-}
-
-template <std::size_t I, typename T>
-consteval auto GetFieldInfo() {
-  static_assert(is_reflectable_v<T>,
-                "reflect: only non-empty aggregate types are reflectable "
-                "(no base classes, private members, bit-fields or unions)");
-  static_assert(I < FieldCount<T>(), "reflect: index out of range");
-  return std::get<I>(Descriptor<T>::fields());
-}
-
-template <std::size_t I, typename T>
-consteval std::string_view GetFieldName() {
-  return GetFieldInfo<I, T>().name;
-}
-
-template <common::FixedString S, typename T>
-consteval std::string_view GetFieldName() {
-  return GetFieldInfo<S, T>().name;
-}
-
-template <std::size_t I, typename T>
-constexpr auto& GetField(T& value) noexcept {
-  return detail::GetFieldAt<I, T>(value);
-}
-
-template <std::size_t I, typename T>
-constexpr const auto& GetField(const T& value) noexcept {
-  return detail::GetFieldAt<I, T>(value);
-}
-
-template <common::FixedString S, typename T>
-constexpr auto& GetField(T& value) noexcept {
-  constexpr auto i =
-      FindFieldIndex<S, T>(std::make_index_sequence<FieldCount<T>()>{});
-  static_assert(i < FieldCount<T>(), "reflect: no field with the given name");
-  return detail::GetFieldAt<i, T>(value);
-}
-
-template <common::FixedString S, typename T>
-constexpr const auto& GetField(const T& value) noexcept {
-  constexpr auto i =
-      FindFieldIndex<S, T>(std::make_index_sequence<FieldCount<T>()>{});
-  static_assert(i < FieldCount<T>(), "reflect: no field with the given name");
-  return detail::GetFieldAt<i, T>(value);
+// 遍历所有字段, 必须满足:
+// 1. T的字段可被访问
+// 2. Fn第一个形参为std::string_view;
+// 3. Fn第二个形参为auto&
+template <typename T, typename Fn>
+constexpr auto ForEachField(T& obj, Fn&& fn) {
+  using U = std::remove_cv_t<T>;
+  constexpr auto kSize = detail::TypeDescriptor<U>::kFieldSize;
+  return IndexList<kSize>::ForEach([&]<size_t I> {
+    constexpr auto kName = GetFieldName<U, I>();
+    auto& ref = GetFieldRef<T, I>(obj);
+    constexpr auto kHasIndex =
+        requires { std::forward<Fn>(fn).template operator()<I>(kName, ref); };
+    if constexpr (kHasIndex) {
+      return std::forward<Fn>(fn).template operator()<I>(kName, ref);
+    } else {
+      return std::forward<Fn>(fn)(kName, ref);
+    }
+  });
 }
 
 }  // namespace sc::reflect
-
-#endif  // SCCOMMON_FIELD_ACCESS_H

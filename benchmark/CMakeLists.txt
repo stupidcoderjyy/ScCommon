@@ -16,3 +16,4 @@ endfunction()
 
 add_subdirectory(json_access)
 add_subdirectory(json_write)
+add_subdirectory(json_path_access)

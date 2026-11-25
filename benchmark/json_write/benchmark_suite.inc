@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "json/json.hpp"
+#include "json.hpp"
 
 using namespace sc::json;
 
@@ -115,11 +115,11 @@ SC_BENCH_REGISTER(SC_BENCH_NAME(WriteScalarNative));
 static void SC_BENCH_NAME(WriteChildOurs)(benchmark::State& state) {
   JsonOwner<SC_BENCH_TYPE> owner(SC_BENCH_JSON_TEXT());
   for (auto _ : state) {
-    auto* i = JsonTraits<SC_BENCH_TYPE>::AddInt(owner, owner.json(), "p", 42);
-    auto* s =
-        JsonTraits<SC_BENCH_TYPE>::AddString(owner, owner.json(), "q", "ti");
-    benchmark::DoNotOptimize(i);
-    benchmark::DoNotOptimize(s);
+    JsonTraits<SC_BENCH_TYPE>::template Add<Int>(owner.json(), owner.json(),
+                                                 "p", 42);
+    JsonTraits<SC_BENCH_TYPE>::template Add<String>(
+        owner.json(), owner.json(), "q", std::string_view{"ti"});
+    benchmark::DoNotOptimize(owner.json());
   }
 }
 
@@ -142,7 +142,7 @@ static void SC_BENCH_NAME(WriteNestedOurs)(benchmark::State& state) {
   JsonWriter<SC_BENCH_TYPE> writer(owner);
   for (auto _ : state) {
     writer["a.b"_p] = 1;
-    writer.Set<Required>("new.deep"_p, 2);
+    writer["new.deep"_p] = 2;
     benchmark::DoNotOptimize(owner.json());
   }
 }

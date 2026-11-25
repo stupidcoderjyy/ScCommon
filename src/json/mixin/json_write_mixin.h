@@ -1,354 +1,233 @@
 //
-// Created by jiangyuyun3 on 2026/10/15.
+// Created by jiangyuyun3 on 2026/11/18.
 //
 
-#ifndef SCCOMMON_JSON_WRITE_MIXIN_H
-#define SCCOMMON_JSON_WRITE_MIXIN_H
-
-#include <cstddef>
-#include <cstdint>
-#include <string>
-#include <string_view>
-#include <type_traits>
-#include <utility>
-#include <vector>
-
-#include "../../reflect/pfr.hpp"
-#include "../../stringify/stringify.hpp"
-#include "../json_owner.h"
+#pragma once
 #include "../json_traits.h"
-#include "../util/json_detail.h"
-#include "../util/json_read_write.h"
+#include "../path.h"
+#include "../policy.h"
+#include "../type_traits.h"
+#include "stringify/stringify.h"
 
 namespace sc::json {
 
-namespace detail {
-
-template <typename Json, typename T>
-inline constexpr bool self_writable_v =
-    std::is_base_of_v<JsonOwnerStorage<Json>, std::remove_cvref_t<T>> ||
-    reflect::is_reflectable_v<std::remove_cvref_t<T>> ||
-    is_map_v<std::remove_cvref_t<T>>;
-
-template <typename Key>
-inline constexpr bool is_string_key_v =
-    std::is_convertible_v<const std::remove_cvref_t<Key>&, std::string_view>;
-
-}  // namespace detail
-
-template <typename Derived, typename Json>
+template <typename Derived, typename J, JsonPolicy... P0>
 class JsonWriteMixin {
  public:
-  using Self = Derived;
-  using OwnerType = JsonOwnerStorage<Json>;
+  using OJ = OwnedJson<J>::Type;
+  using Policies = Policies<P0...>;
+  using Traits = JsonTraits<J>;
 
-  template <AccessPolicy Policy = Optional, std::size_t N, typename T>
-  void Set(const Parts<N>& path, T&& value) {
-    if constexpr (N == 0) {
-      if constexpr (detail::self_writable_v<Json, T>) {
-        WriteSelf<Policy>(std::forward<T>(value));
+  template <JsonPolicy... P, typename T, size_t N>
+  void Write(const Parts<N>& path, T&& value) {
+    using U = std::remove_cvref_t<T>;
+    static_assert(N > 0 || is_self_writable_v<U>, "T is not self-writable");
+    if (!self()->node()) [[unlikely]] {
+      detail::OnPathResolveError<P...>(self(), path);
+      return;
+    }
+    auto* node = self()->node();
+    if constexpr (is_self_writable_v<U>) {
+      if constexpr (N > 0) {
+        node = detail::MakePath(self()->owner().json(), node, path);
+      }
+      if (!node) [[unlikely]] {
+        detail::OnPathResolveError<P...>(self(), path);
+        return;
+      }
+      if constexpr (sizeof...(P) == 0) {
+        WriteSelf<P0...>(node, std::forward<T>(value));
       } else {
-        PathError<Policy>(path);
+        WriteSelf<P...>(node, std::forward<T>(value));
       }
     } else {
-      Json* parent = nullptr;
-      if (self().owner()) [[likely]] {
-        if constexpr (N == 1) {
-          parent = const_cast<Json*>(self().node());
-        } else {
-          parent = Parent<Policy, true>(path);
+      if constexpr (N > 1) {
+        node = detail::MakePath<true>(self()->owner().json(), node, path);
+        if (!node) [[unlikely]] {
+          detail::OnPathResolveError<P...>(self(), path);
+          return;
         }
       }
-      if (parent) [[likely]] {
-        if constexpr (std::is_base_of_v<OwnerType, std::remove_cvref_t<T>>) {
-          WriteOwner<Policy>(*self().owner(), *parent, path,
-                             std::forward<T>(value));
-        } else if (!WriteValue<Policy>(*parent, path[N - 1], value)) {
-          TypeError<Policy>(path);
-        }
+      if constexpr (sizeof...(P) == 0) {
+        WriteChild<P0...>(node, path.parts[N - 1], std::forward<T>(value));
+      } else {
+        WriteChild<P...>(node, path.parts[N - 1], std::forward<T>(value));
       }
     }
   }
 
-  template <AccessPolicy Policy = Optional, typename T>
-  void Set(std::string_view name, T&& value) {
-    Set<Policy>(Parts{name}, std::forward<T>(value));
-  }
-
-  template <AccessPolicy Policy = Optional, std::size_t N>
-  void Remove(const Parts<N>& path) {
-    if constexpr (N == 0) {
-      PathError<Policy>(path);
-    } else if (Json* parent = Parent<Policy, false>(path); parent) {
-      if (!JsonTraits<Json>::RemoveChild(*self().owner(), *parent,
-                                         path[N - 1])) {
-        PathError<Policy>(path);
-      }
-    }
-  }
-
-  template <AccessPolicy Policy = Optional>
-  void Remove(std::string_view path) {
-    Remove<Policy>(Parts{path});
-  }
-
-  template <std::size_t N, AccessPolicy Policy = Optional>
+  template <size_t N, JsonPolicy... P>
   class Proxy {
    public:
-    Proxy(Self& writer, const Parts<N>& path) : writer_(&writer), path_(path) {}
+    Proxy(Derived* writer, const Parts<N>& path)
+        : writer_(writer), path_(path) {}
 
     template <typename T>
     Proxy& operator=(T&& value) {
-      if constexpr (N == 1) {
-        writer_->template SetKey<Policy>(path_[0], std::forward<T>(value));
-      } else {
-        writer_->template Set<Policy>(path_, std::forward<T>(value));
-      }
+      writer_->template Write<P...>(path_, std::forward<T>(value));
       return *this;
     }
 
    private:
-    Self* writer_;
-    Parts<N> path_;
+    Derived* writer_;
+    const Parts<N>& path_;
   };
 
-  template <AccessPolicy Policy = Optional, std::size_t N>
-  Proxy<N, Policy> operator[](const Parts<N>& path) {
-    return Proxy<N, Policy>(self(), path);
-  }
-
-  template <AccessPolicy Policy = Optional>
-  Proxy<1, Policy> operator[](std::string_view name) {
-    return Proxy<1, Policy>(self(), Parts{name});
+  template <JsonPolicy... P, std::size_t N>
+  Proxy<N, P...> operator[](const Parts<N>& path) {
+    return {self(), path};
   }
 
  private:
-  Self& self() noexcept { return static_cast<Self&>(*this); }
-
-  template <AccessPolicy Policy, typename T>
-#if defined(_MSC_VER)
-  __forceinline
-#else
-  inline
-#endif
-      void SetKey(std::string_view name, T&& value) {
-    auto* owner = self().owner();
-    auto* root = const_cast<Json*>(self().node());
-    if (!owner || !root) {
-      return;
-    }
-    if constexpr (std::is_base_of_v<OwnerType, std::remove_cvref_t<T>>) {
-      Json* child = JsonTraits<Json>::AddChild(*owner, *root, name);
-      if (!child || !Transfer(*owner, *child, std::forward<T>(value))) {
-        TypeError<Policy>(name);
-      }
-    } else if (!WriteValue<Policy>(*root, name, value)) {
-      TypeError<Policy>(name);
-    }
-  }
-
-  template <AccessPolicy Policy, bool kCreate, std::size_t N>
-  Json* Parent(const Parts<N>& path) {
-    auto* owner = self().owner();
-    auto* root = const_cast<Json*>(self().node());
-    if (!owner || !root) return nullptr;
-    if constexpr (N == 1) {
-      return root;
-    } else {
-      Json* parent = detail::ResolvePath<Json, N - 1, kCreate>(
-          root, path.template Sub<0, N - 1>(), owner);
-      if (!parent) {
-        PathError<Policy>(path);
-      }
-      return parent;
-    }
-  }
-
-  template <AccessPolicy Policy, std::size_t N>
-  void PathError(const Parts<N>& path) {
-    if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnPathResolveError(detail::PathString(path), {});
-    }
-  }
-
-  template <AccessPolicy Policy, std::size_t N>
-  void TypeError(const Parts<N>& path) {
-    if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnTypeMismatch(detail::PathString(path), {});
-    }
-  }
-
-  template <AccessPolicy Policy>
-  void PathError(std::string_view path) {
-    if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnPathResolveError(path, {});
-    }
-  }
-
-  template <AccessPolicy Policy>
-  void TypeError(std::string_view path) {
-    if constexpr (std::is_same_v<Policy, Required>) {
-      self().error_handler().OnTypeMismatch(path, {});
-    }
-  }
-
-  template <AccessPolicy Policy, typename T>
-  bool WriteFields(Json& target, const T& value) {
-    return WriteFieldSequence<Policy>(
-        target, value, std::make_index_sequence<reflect::FieldCount<T>()>{});
-  }
-
-  template <AccessPolicy Policy, typename T, std::size_t... I>
-  bool WriteFieldSequence(Json& target, const T& value,
-                          std::index_sequence<I...>) {
-    bool ok = true;
-    ((ok = ok && WriteValue<Policy>(target, reflect::FieldName<I, T>(),
-                                    reflect::GetField<I, T>(value))),
-     ...);
-    return ok;
-  }
-
-  template <AccessPolicy Policy, typename T>
-  bool WriteValue(const Json& parent, std::string_view name, const T& value) {
-    if constexpr (reflect::is_reflectable_v<T>) {
-      Json* child = JsonTraits<Json>::AddChild(*self().owner(), parent, name);
-      return child != nullptr && WriteFields<Policy>(*child, value);
-    } else if constexpr (detail::is_sequence_v<T>) {
-      Json* array = JsonTraits<Json>::AddList(*self().owner(), parent, name);
-      if (array == nullptr) {
-        return false;
-      }
-      for (const auto& element : value) {
-        if (!WriteElement<Policy>(*array, element)) {
-          return false;
-        }
-      }
-      return true;
-    } else if constexpr (detail::is_map_v<T>) {
-      auto* child = JsonTraits<Json>::AddChild(*self().owner(), parent, name);
-      return child && WriteMapEntries<Policy>(*child, value);
-    } else if constexpr (std::is_enum_v<T>) {
-      if constexpr (sizeof(T) <= sizeof(int)) {
-        return JsonTraits<Json>::AddInt(*self().owner(), parent, name,
-                                        static_cast<int>(value));
+  template <JsonPolicy... P, typename T>
+  void WriteChild(J* parent, std::string_view key, T&& value) {
+    using U = std::remove_cvref_t<T>;
+    if constexpr (JsonAccessTypeMap::VTypes::Contains<U>()) {
+      using K = JsonAccessTypeMap::GetK<U>;
+      Traits::template Add<K>(self()->owner().json(), *parent, key, value);
+    } else if constexpr (is_string_view_convertible_v<U>) {
+      Traits::template Add<String>(self()->owner().json(), *parent, key,
+                                   std::string_view(value));
+    } else if constexpr (common::is_seq_v<U>) {
+      WriteSeq(parent, key, std::forward<T>(value));
+    } else if constexpr (common::is_map_v<U>) {
+      auto* obj = Traits::AddChild(self()->owner().json(), *parent, key);
+      WriteMap(obj, std::forward<T>(value));
+    } else if constexpr (reflect::is_reflectable_v<U>) {
+      auto* obj = Traits::AddChild(self()->owner().json(), *parent, key);
+      WriteAggregate<P...>(obj, std::forward<T>(value));
+    } else if constexpr (std::is_enum_v<U>) {
+      if constexpr (Policies::template Contains<EnumByName, P...>()) {
+        std::string_view name;
+        reflect::EnumValueToName(value, name);
+        Traits::template Add<String>(self()->owner().json(), *parent, key,
+                                     name);
       } else {
-        return JsonTraits<Json>::AddInt64(*self().owner(), parent, name,
-                                          static_cast<std::int64_t>(value));
+        Traits::template Add<Int>(self()->owner().json(), *parent, key,
+                                  static_cast<int>(value));
       }
-    } else if constexpr (detail::is_optional_v<T>) {
-      if (!value.has_value()) {
-        return JsonTraits<Json>::AddNull(*self().owner(), parent, name) !=
-               nullptr;
+    } else if constexpr (common::is_optional_v<U>) {
+      if (value) {
+        WriteChild<P...>(parent, key, *value);
+        return;
       }
-      return WriteValue<Policy>(parent, name, *value);
+      if constexpr (Policies::template Contains<NullOnNoValue, P...>()) {
+        Traits::AddNull(self()->owner().json(), *parent, key);
+      }
+    } else if constexpr (common::is_tuple_like_v<U>) {
+      WriteTuple(parent, key, std::forward<T>(value));
     } else {
-      return Injector<Json, T>::Inject(*self().owner(), parent, name, value);
+      static_assert(false, "sc::json: unknown T in WriteChild");
     }
   }
 
-  template <AccessPolicy Policy, typename T>
-  bool WriteMapEntries(Json& target, const T& value) {
-    for (const auto& [key, mapped] : value) {
-      if constexpr (detail::is_string_key_v<decltype(key)>) {
-        if (!WriteValue<Policy>(target, key, mapped)) {
-          return false;
-        }
-      } else {
-        if (!WriteValue<Policy>(target, stringify::ToString(key), mapped)) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  template <AccessPolicy Policy, typename T>
-  bool WriteElement(Json& array, const T& value) {
-    if constexpr (std::is_enum_v<T>) {
-      if constexpr (sizeof(T) <= sizeof(int)) {
-        return JsonTraits<Json>::Append(*self().owner(), array,
-                                        static_cast<int>(value)) != nullptr;
-      } else {
-        return JsonTraits<Json>::Append(*self().owner(), array,
-                                        static_cast<std::int64_t>(value)) !=
-               nullptr;
-      }
-    } else if constexpr (std::is_integral_v<T> &&
-                         !std::is_same_v<T, bool> &&
-                         std::is_signed_v<T>) {
-      return JsonTraits<Json>::Append(*self().owner(), array,
-                                      static_cast<std::int64_t>(value)) !=
-             nullptr;
-    } else if constexpr (std::is_integral_v<T> &&
-                         !std::is_same_v<T, bool>) {
-      return JsonTraits<Json>::Append(*self().owner(), array,
-                                      static_cast<std::uint64_t>(value)) !=
-             nullptr;
-    } else if constexpr (reflect::is_reflectable_v<T>) {
-      Json* child = JsonTraits<Json>::AppendObject(*self().owner(), array);
-      return child != nullptr && WriteFields<Policy>(*child, value);
+  template <JsonPolicy... P, typename T>
+  void WriteSelf(J* node, T&& value) {
+    using U = std::remove_cvref_t<T>;
+    if constexpr (JsonAccessTypeMap::VTypes::Contains<U>()) {
+      using K = JsonAccessTypeMap::GetK<U>;
+      Traits::template WriteNode<K>(self()->owner().json(), *node, value);
+    } else if constexpr (is_string_view_convertible_v<U>) {
+      Traits::template WriteNode<String>(self()->owner().json(), *node,
+                                         std::string_view{value});
+    } else if constexpr (is_json_owner_v<U>) {
+      WriteOwner(node, std::forward<T>(value));
+    } else if constexpr (common::is_map_v<U>) {
+      WriteMap(node, std::forward<T>(value));
+    } else if constexpr (reflect::is_reflectable_v<U>) {
+      WriteAggregate<P...>(node, std::forward<T>(value));
     } else {
-      return JsonTraits<Json>::Append(*self().owner(), array, value) != nullptr;
+      static_assert(false, "unknown T in WriteSelf");
     }
   }
 
   template <typename T>
-  bool Transfer(OwnerType& owner, Json& dst, T&& value) {
+  void WriteOwner(J* node, T&& owner) {
     if constexpr (std::is_lvalue_reference_v<T>) {
-      return JsonTraits<Json>::Copy(owner, value.json(), dst);
+      Traits::Copy(self()->owner().json(), owner.json(), *node);
     } else {
-      return JsonTraits<Json>::Move(owner, std::move(value.json()), dst);
+      Traits::Move(self()->owner().json(), std::move(owner.json()), *node);
     }
   }
 
-  void ClearObject(OwnerType& owner, Json& root) {
-    std::vector<std::string> keys;
-    for (auto it = JsonTraits<Json>::MemberBegin(root);
-         it != JsonTraits<Json>::MemberEnd(root); ++it) {
-      keys.emplace_back((*it).first);
+#define WRITE_SEQ_ELEMENT()                 \
+  {                                         \
+    AppendArrayElement<P...>(array, *it++); \
+  }
+
+  template <JsonPolicy... P, typename T>
+  void WriteSeq(J* parent, std::string_view key, T&& value) {
+    auto& oj = self()->owner().json();
+    auto* array = Traits::AddArray(oj, *parent, key);
+    size_t size = std::ranges::size(value);
+    auto it = std::ranges::begin(value);
+    while (size >= 8) [[likely]] {
+      WRITE_SEQ_ELEMENT();
+      WRITE_SEQ_ELEMENT();
+      WRITE_SEQ_ELEMENT();
+      WRITE_SEQ_ELEMENT();
+      WRITE_SEQ_ELEMENT();
+      WRITE_SEQ_ELEMENT();
+      WRITE_SEQ_ELEMENT();
+      WRITE_SEQ_ELEMENT();
+      size -= 8;
     }
-    for (const auto& key : keys) {
-      JsonTraits<Json>::RemoveChild(owner, root, key);
+    while (size > 0) [[likely]] {
+      WRITE_SEQ_ELEMENT();
+      --size;
     }
   }
 
-  template <AccessPolicy Policy, std::size_t N, typename T>
-  void WriteOwner(OwnerType& owner, Json& parent, const Parts<N>& path,
-                  T&& value) {
-    Json* child = JsonTraits<Json>::AddChild(owner, parent, path[N - 1]);
-    if (!child || !Transfer(owner, *child, std::forward<T>(value))) {
-      TypeError<Policy>(path);
-    }
-  }
+#undef WRITE_SEQ_ELEMENT
 
-  template <AccessPolicy Policy, typename T>
-  void WriteSelf(T&& value) {
-    OwnerType* owner = self().owner();
-    Json* base = const_cast<Json*>(self().node());
-    if (!owner || !base) {
-      return;
-    }
-    Json& root = *base;
+  template <typename T>
+  void WriteMap(J* node, T&& value) {
     using U = std::remove_cvref_t<T>;
-    if constexpr (std::is_base_of_v<OwnerType, U>) {
-      if (!Transfer(*owner, root, std::forward<T>(value))) {
-        PathError<Policy>(std::string_view{});
-      }
-    } else {
-      ClearObject(*owner, root);
-      if constexpr (reflect::is_reflectable_v<U>) {
-        if (!WriteFields<Policy>(root, value)) {
-          TypeError<Policy>(std::string_view{});
-        }
-      } else if constexpr (detail::is_map_v<U>) {
-        if (!WriteMapEntries<Policy>(root, value)) {
-          TypeError<Policy>(std::string_view{});
-        }
+    using K = U::key_type;
+    for (const auto& [k, v] : value) {
+      if constexpr (is_string_view_convertible_v<K>) {
+        WriteChild(node, k, v);
+      } else {
+        WriteChild(node, stringify::ToString(k), v);
       }
     }
   }
+
+  template <JsonPolicy... P, typename T>
+  void WriteAggregate(J* node, T&& value) {
+    reflect::ForEachField(value, [&]<size_t I, typename E>(auto, E& ref) {
+      if constexpr (constexpr auto kInfo = reflect::detail::FieldInfoAt<T, I>();
+                    Policies::template Contains<FieldByAlias, P...>() &&
+                    !kInfo.alias.empty()) {
+        WriteChild(node, kInfo.alias, ref);
+      } else {
+        WriteChild(node, kInfo.name, ref);
+      }
+    });
+  }
+
+  template <JsonPolicy... P, typename T>
+  void WriteTuple(J* parent, std::string_view key, T&& value) {
+    using U = std::remove_cvref_t<T>;
+    auto& oj = self()->owner().json();
+    auto* array = Traits::AddArray(oj, *parent, key);
+    constexpr auto kTupleSize = std::tuple_size_v<U>;
+    IndexList<kTupleSize>::ForEach(
+        [&]<size_t I> { AppendArrayElement<P...>(array, std::get<I>(value)); });
+  }
+
+  template <JsonPolicy... P, typename T>
+  void AppendArrayElement(J* array, T&& value) {
+    auto& oj = self()->owner().json();
+    using U = std::remove_cvref_t<T>;
+    if constexpr (is_json_type_v<U>) {
+      Traits::template Append<JsonAccessTypeMap::GetK<U>>(oj, *array, value);
+    } else {
+      WriteSelf<P...>(Traits::AppendObject(oj, *array), value);
+    }
+  }
+
+  Derived* self() noexcept { return static_cast<Derived*>(this); }
 };
 
 }  // namespace sc::json
-
-#endif  // SCCOMMON_JSON_WRITE_MIXIN_H

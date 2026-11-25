@@ -1,48 +1,35 @@
 //
-// Created by jiangyuyun3 on 2026/10/15.
+// Created by jiangyuyun3 on 2026/11/18.
 //
 
-#ifndef SCCOMMON_JSON_WRITER_H
-#define SCCOMMON_JSON_WRITER_H
-
+#pragma once
 #include "json_owner.h"
 #include "mixin/json_write_mixin.h"
+#include "policy.h"
 
 namespace sc::json {
 
-template <typename Json, JsonErrorHandler E>
-class JsonArrayWriter;
-
-template <typename Json, JsonErrorHandler E>
-class JsonSubWriter;
-
-template <typename Json, JsonErrorHandler E = DefaultJsonErrorHandler>
-class JsonWriter : public JsonWriteMixin<JsonWriter<Json, E>, Json> {
+template <typename J, JsonPolicy... P>
+class JsonWriter : public JsonWriteMixin<JsonWriter<J, P...>, J, P...> {
  public:
-  using Self = JsonWriter;
-  using OwnerType = JsonOwnerStorage<Json>;
+  // 写入根结点
+  explicit JsonWriter(JsonOwner<J>& owner) noexcept
+      : owner_(owner), node_(owner ? &owner.json() : nullptr) {}
+  // 写入子结点
+  explicit JsonWriter(JsonOwner<J>& owner, J* node) noexcept
+      : owner_(owner), node_(&node) {}
 
-  template <JsonErrorHandler OwnerE>
-  explicit JsonWriter(JsonOwner<Json, OwnerE>& owner,
-                      E& handler = GetDefaultErrorHandler<E>())
-      : owner_(owner.valid() ? &owner : nullptr), handler_(&handler) {}
-  JsonWriter() = delete;
+  [[nodiscard]] const J* node() const noexcept { return node_; }
+  [[nodiscard]] J* node() noexcept { return node_; }
+  [[nodiscard]] const auto& owner() const noexcept { return owner_; }
+  [[nodiscard]] auto& owner() noexcept { return owner_; }
+  [[nodiscard]] bool valid() const noexcept { return node_; }
 
-  [[nodiscard]] const Json* node() const noexcept {
-    return owner_ ? &owner_->json() : nullptr;
-  }
-
-  [[nodiscard]] OwnerType* owner() noexcept { return owner_; }
-  [[nodiscard]] E& error_handler() const noexcept { return *handler_; }
-
-  template <AccessPolicy Policy = Optional, std::size_t N>
-  JsonSubWriter<Json, E> SubWriter(const Parts<N>& path);
+  explicit operator bool() const noexcept { return valid(); }
 
  private:
-  OwnerType* owner_;
-  E* handler_{nullptr};
+  JsonOwner<J>& owner_{};
+  J* node_{};
 };
 
 }  // namespace sc::json
-
-#endif  // SCCOMMON_JSON_WRITER_H

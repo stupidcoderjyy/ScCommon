@@ -21,3 +21,8 @@ target_link_libraries(${TARGET} INTERFACE
     sc::common
     sc::compile_options
 )
+
+add_format_target(${TARGET}
+    ${CMAKE_CURRENT_SOURCE_DIR}/*.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/**/*.h
+)

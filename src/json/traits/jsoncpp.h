@@ -1,149 +1,102 @@
 //
-// Created by PC on 2026/9/13.
+// Created by PC on 2026/10/29.
 //
 
-#ifndef SCCOMMON_JSONCPP_H
-#define SCCOMMON_JSONCPP_H
-
+#pragma once
+#ifndef JSONCPP_HAS_STRING_VIEW
+#define JSONCPP_HAS_STRING_VIEW 1
+#endif
 #include <json/json.h>
-
-#include <cstddef>
-#include <cstdint>
-#include <iterator>
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <string_view>
-#include <utility>
 
 #include "../json_traits.h"
 
 namespace sc::json {
 
-template <>
-struct JsonTypeTraits<Json::Value> {
-  using Json = Json::Value;
-
-  static bool IsObject(const Json& json) { return json.isObject(); }
-  static bool IsArray(const Json& json) { return json.isArray(); }
-  static bool IsInt(const Json& json) { return json.isInt(); }
-  static bool IsUint(const Json& json) { return json.isUInt(); }
-  static bool IsInt64(const Json& json) { return json.isInt64(); }
-  static bool IsUint64(const Json& json) { return json.isUInt64(); }
-  static bool IsDouble(const Json& json) { return json.isDouble(); }
-  static bool IsString(const Json& json) { return json.isString(); }
-  static bool IsBool(const Json& json) { return json.isBool(); }
-  static bool IsNull(const Json& json) { return json.isNull(); }
-};
+using J = Json::Value;
 
 template <>
-struct JsonAccessTraits<Json::Value> {
-  using Json = Json::Value;
-
-  static bool GetInt(const Json& json, int& out) {
-    if (!json.isInt()) {
+struct JsonTypeTraits<J> {
+  template <JsonType T>
+  static bool Is(const J& j) noexcept {
+    if constexpr (std::is_same_v<T, Object>) {
+      return j.isObject();
+    } else if constexpr (std::is_same_v<T, Array>) {
+      return j.isArray();
+    } else if constexpr (std::is_same_v<T, Int>) {
+      return j.isInt();
+    } else if constexpr (std::is_same_v<T, Uint>) {
+      return j.isUInt();
+    } else if constexpr (std::is_same_v<T, Int64>) {
+      return j.isInt64();
+    } else if constexpr (std::is_same_v<T, Uint64>) {
+      return j.isUInt64();
+    } else if constexpr (std::is_same_v<T, Double>) {
+      return j.isDouble();
+    } else if constexpr (std::is_same_v<T, String>) {
+      return j.isString();
+    } else if constexpr (std::is_same_v<T, Bool>) {
+      return j.isBool();
+    } else if constexpr (std::is_same_v<T, Null>) {
+      return j.isNull();
+    } else {
       return false;
     }
-    out = json.asInt();
-    return true;
-  }
-  static bool GetUint(const Json& json, unsigned int& out) {
-    if (!json.isUInt()) {
-      return false;
-    }
-    out = json.asUInt();
-    return true;
-  }
-  static bool GetInt64(const Json& json, std::int64_t& out) {
-    if (!json.isInt64()) {
-      return false;
-    }
-    out = json.asInt64();
-    return true;
-  }
-  static bool GetUint64(const Json& json, std::uint64_t& out) {
-    if (!json.isUInt64()) {
-      return false;
-    }
-    out = json.asUInt64();
-    return true;
-  }
-  static bool GetDouble(const Json& json, double& out) {
-    if (!json.isNumeric()) {
-      return false;
-    }
-    out = json.asDouble();
-    return true;
-  }
-  static bool GetString(const Json& json, std::string_view& out) {
-    if (!json.isString()) {
-      return false;
-    }
-    const char* begin = nullptr;
-    const char* end = nullptr;
-    if (!json.getString(&begin, &end)) {
-      return false;
-    }
-    out = {begin, static_cast<std::size_t>(end - begin)};
-    return true;
-  }
-  static bool GetBool(const Json& json, bool& out) {
-    if (!json.isBool()) {
-      return false;
-    }
-    out = json.asBool();
-    return true;
-  }
-
-  static const Json* TryGetChild(const Json& json, std::string_view key) {
-    return json.isObject() ? json.find(key.data(), key.data() + key.size())
-                           : nullptr;
-  }
-
-  static std::size_t GetArraySize(const Json& json) { return json.size(); }
-
-  static const Json& GetArrayElement(const Json& json, std::size_t index) {
-    return json[static_cast<Json::ArrayIndex>(index)];
-  }
-  static const Json* NextArrayElement(const Json& json, const Json*,
-                                      std::size_t next_index) {
-    return &GetArrayElement(json, next_index);
   }
 };
 
+// Json访问器, 假定传入的参数总是符合要求
 template <>
-struct JsonOtherTraits<Json::Value> {
-  using Json = Json::Value;
-
-  static std::string ToString(const Json& json) {
-    // 紧凑序列化。jsoncpp 默认把非 ASCII 转义成 \uXXXX，这里改为直接输出
-    // UTF-8， 与 nlohmann / rapidjson 的输出保持一致（需要 jsoncpp >= 1.9.4）
-    ::Json::StreamWriterBuilder builder;
-    builder["indentation"] = "";
-    builder["emitUTF8"] = true;
-    return ::Json::writeString(builder, json);
+struct JsonAccessTraits<J> {
+  template <JsonType T>
+    requires(!TypeList<Object, Array, Null>::Contains<T>())
+  static auto Get(const J& j) noexcept
+      -> decltype(JsonAccessTypeMap::GetV<T>()) {
+    try {
+      if constexpr (std::is_same_v<T, Int>) {
+        return j.asInt();
+      } else if constexpr (std::is_same_v<T, Uint>) {
+        return j.asUInt();
+      } else if constexpr (std::is_same_v<T, Int64>) {
+        return j.asInt64();
+      } else if constexpr (std::is_same_v<T, Uint64>) {
+        return j.asUInt64();
+      } else if constexpr (std::is_same_v<T, Double>) {
+        return j.asDouble();
+      } else if constexpr (std::is_same_v<T, String>) {
+        const char* begin = nullptr;
+        const char* end = nullptr;
+        j.getString(&begin, &end);
+        return {begin, static_cast<size_t>(end - begin)};
+      } else if constexpr (std::is_same_v<T, Bool>) {
+        return j.asBool();
+      } else {
+        static_assert(false, "JsonAccessTraits::Get");
+        return {};
+      }
+    } catch (...) {
+    }
+    return {};
+  }
+  static const J* GetArrayElement(const J* j, size_t i) noexcept {
+    return &(*j)[static_cast<Json::ArrayIndex>(i)];
+  }
+  static size_t GetArraySize(const J* j) noexcept { return j->size(); }
+  static const J* GetChild(const J* j, std::string_view key) noexcept {
+    return j->find(key.data(), key.data() + key.size());
   }
 
-  static void ToStream(std::ostream& os, const Json& json) {
-    ::Json::StreamWriterBuilder builder;
-    builder["indentation"] = "";
-    builder["emitUTF8"] = true;
-    std::unique_ptr<::Json::StreamWriter> writer(builder.newStreamWriter());
-    writer->write(json, &os);
-  }
-
-  // Json迭代器 (C++20)
   struct MemberIterator {
     // 距离类型
     using difference_type = std::ptrdiff_t;
     // 指定迭代器能力
     using iterator_concept = std::forward_iterator_tag;
     // 类型
-    using value_type = std::pair<std::string_view, const Json*>;
+    using value_type = std::pair<std::string_view, const J*>;
 
     value_type operator*() const {
-      key = it.name();
-      return {std::string_view(key), &*it};
+      const char* end;
+      const char* begin = it.memberName(&end);
+      return {{begin, static_cast<size_t>(end - begin)}, &*it};
     }
     MemberIterator& operator++() {
       ++it;
@@ -158,214 +111,120 @@ struct JsonOtherTraits<Json::Value> {
     bool operator==(const MemberIterator& other) const {
       return it == other.it;
     }
-
-    Json::const_iterator it{};
-    // jsoncpp 的 name() 按值返回 std::string，键必须由迭代器持有
-    mutable std::string key{};
+    Json::Value::const_iterator it{};
   };
-
-  static MemberIterator MemberBegin(const Json& json) {
-    return {.it = json.begin()};
+  static MemberIterator MemberBegin(const J* j) noexcept {
+    return {j->begin()};
   }
-  static MemberIterator MemberEnd(const Json& json) {
-    return {.it = json.end()};
-  }
-
-  static ::Json::Value Create() { return {::Json::objectValue}; }
+  static MemberIterator MemberEnd(const J* j) noexcept { return {j->end()}; }
 };
 
 template <>
-struct JsonWriteTraits<Json::Value> {
-  static ::Json::Value* AddChild(JsonOwnerStorage<::Json::Value>&,
-                                 const ::Json::Value& parent,
-                                 std::string_view name) noexcept {
-    try {
-      auto& node = const_cast<::Json::Value&>(parent);
-      if (!node.isObject()) {
-        return nullptr;
-      }
-      const std::string key(name);
-      if (node.isMember(key)) {
-        return &node[key];
-      }
-      node[key] = ::Json::Value(::Json::objectValue);
-      return &node[key];
-    } catch (...) {
-      return nullptr;
-    }
-  }
+struct OwnedJson<J> {
+  using Type = J;
+};
 
-  static bool RemoveChild(JsonOwnerStorage<::Json::Value>&,
-                          ::Json::Value& parent,
-                          std::string_view name) noexcept {
-    try {
-      if (!parent.isObject()) {
-        return false;
-      }
-      const std::string key(name);
-      if (!parent.isMember(key)) {
-        return false;
-      }
-      parent.removeMember(key);
+template <>
+struct JsonOwnerTraits<J> {
+  using OJ = OwnedJson<J>::Type;
+
+  template <bool kMuteError = false>
+  static bool Parse(std::string_view s, OJ& out) {
+    Json::CharReaderBuilder builder;
+    std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+    std::string err;
+    if (reader->parse(s.data(), s.data() + s.size(), &out, &err)) {
       return true;
-    } catch (...) {
-      return false;
     }
+    if constexpr (!kMuteError) {
+      throw std::runtime_error("Failed to parse json from string: " + err);
+    }
+    return false;
   }
 
-  static bool Copy(JsonOwnerStorage<::Json::Value>&, const ::Json::Value& src,
-                   ::Json::Value& dst) noexcept {
-    try {
-      dst = src;
+  template <bool kMuteError = false>
+  static bool Parse(std::istream& is, OJ& out) {
+    std::string err;
+    if (Json::CharReaderBuilder builder;
+        Json::parseFromStream(builder, is, &out, &err)) {
       return true;
-    } catch (...) {
-      return false;
     }
-  }
-
-  static bool Move(JsonOwnerStorage<::Json::Value>&, ::Json::Value&& src,
-                   ::Json::Value& dst) noexcept {
-    try {
-      dst = std::move(src);
-      return true;
-    } catch (...) {
-      return false;
+    if constexpr (!kMuteError) {
+      throw std::runtime_error("Failed to parse json from stream: " + err);
     }
+    return false;
   }
 
-  static void EmptyObject(JsonOwnerStorage<::Json::Value>&,
-                          ::Json::Value& node) noexcept {
-    node = ::Json::Value(::Json::objectValue);
-  }
+  static OJ Create() { return {Json::objectValue}; }
 
-  static ::Json::Value* AddInt(JsonOwnerStorage<::Json::Value>&,
-                               const ::Json::Value& parent,
-                               std::string_view name, int value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static ::Json::Value* AddUint(JsonOwnerStorage<::Json::Value>&,
-                                const ::Json::Value& parent,
-                                std::string_view name,
-                                unsigned int value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static ::Json::Value* AddInt64(JsonOwnerStorage<::Json::Value>&,
-                                 const ::Json::Value& parent,
-                                 std::string_view name,
-                                 std::int64_t value) noexcept {
-    return SetAt(parent, name, ::Json::Value(value));
-  }
-  static ::Json::Value* AddUint64(JsonOwnerStorage<::Json::Value>&,
-                                  const ::Json::Value& parent,
-                                  std::string_view name,
-                                  std::uint64_t value) noexcept {
-    return SetAt(parent, name, ::Json::Value(value));
-  }
-  static ::Json::Value* AddDouble(JsonOwnerStorage<::Json::Value>&,
-                                  const ::Json::Value& parent,
-                                  std::string_view name,
-                                  double value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static ::Json::Value* AddBool(JsonOwnerStorage<::Json::Value>&,
-                                const ::Json::Value& parent,
-                                std::string_view name, bool value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static ::Json::Value* AddNull(JsonOwnerStorage<::Json::Value>&,
-                                const ::Json::Value& parent,
-                                std::string_view name) noexcept {
-    return SetAt(parent, name, ::Json::Value(::Json::nullValue));
-  }
-  static ::Json::Value* AddString(JsonOwnerStorage<::Json::Value>&,
-                                  const ::Json::Value& parent,
-                                  std::string_view name,
-                                  std::string_view value) noexcept {
-    return SetAt(parent, name, std::string(value));
-  }
-
-  static ::Json::Value* AddList(JsonOwnerStorage<::Json::Value>&,
-                                const ::Json::Value& parent,
-                                std::string_view name) noexcept {
-    return SetAt(parent, name, ::Json::Value(::Json::arrayValue));
-  }
-
-  template <typename T>
-  static ::Json::Value* Append(JsonOwnerStorage<::Json::Value>&,
-                               ::Json::Value& array, const T& value) noexcept {
-    try {
-      if constexpr (std::is_same_v<T, int> || std::is_same_v<T, unsigned int> ||
-                    std::is_same_v<T, std::int64_t> ||
-                    std::is_same_v<T, std::uint64_t> ||
-                    std::is_same_v<T, double> || std::is_same_v<T, bool>) {
-        array.append(value);
-        return &array[(array.size() - 1)];
-      } else {
-        return nullptr;
-      }
-    } catch (...) {
-      return nullptr;
+  template <bool kPrintFormatted = false>
+  static std::string ToString(const OJ& j) {
+    Json::StreamWriterBuilder builder;
+    if constexpr (kPrintFormatted) {
+      builder["indentation"] = "  ";
+    } else {
+      builder["indentation"] = "";
     }
+    builder["emitUTF8"] = true;
+    return Json::writeString(builder, j);
   }
 
-  static ::Json::Value* AppendObject(JsonOwnerStorage<::Json::Value>&,
-                                     ::Json::Value& array) noexcept {
-    try {
-      array.append(::Json::Value(::Json::objectValue));
-      return &array[(array.size() - 1)];
-    } catch (...) {
-      return nullptr;
+  template <bool kPrintFormatted = false>
+  static void ToStream(const OJ& j, std::ostream& os) {
+    Json::StreamWriterBuilder builder;
+    if constexpr (kPrintFormatted) {
+      builder["indentation"] = "  ";
+    } else {
+      builder["indentation"] = "";
     }
-  }
-
- private:
-  template <typename T>
-  static ::Json::Value* SetAt(const ::Json::Value& parent,
-                              std::string_view name, T&& value) noexcept {
-    try {
-      auto& node = const_cast<::Json::Value&>(parent);
-      if (!node.isObject()) {
-        return nullptr;
-      }
-      const std::string key(name);
-      ::Json::Value& child = node[key];
-      child = std::forward<T>(value);
-      return &child;
-    } catch (...) {
-      return nullptr;
-    }
+    builder["emitUTF8"] = true;
+    std::unique_ptr<Json::StreamWriter> writer(builder.newStreamWriter());
+    writer->write(j, &os);
   }
 };
 
-template <JsonErrorHandler E>
-struct JsonParseTraits<Json::Value, E> {
-  static bool Parse(std::string_view text, ::Json::Value& out, E& handler) {
-    ::Json::CharReaderBuilder builder;
-    std::unique_ptr<::Json::CharReader> reader(builder.newCharReader());
-    ::Json::Value parsed;
-    std::string errors;
-    if (!reader->parse(text.data(), text.data() + text.size(), &parsed,
-                       &errors)) {
-      handler.OnJsonParseError("jsoncpp parse error: " + errors);
-      return false;
-    }
-    out = std::move(parsed);
-    return true;
+template <>
+struct JsonWriteTraits<J> {
+  using OJ = OwnedJson<J>::Type;
+  template <JsonType T>
+    requires(!TypeList<Object, Null>::Contains<T>())
+  static void Add(OJ&, J& parent, std::string_view key,
+                  const JsonAccessTypeMap::GetV<T>& val) noexcept {
+    parent[key] = val;
   }
-
-  static bool Parse(std::istream& is, ::Json::Value& out, E& handler) {
-    ::Json::Value parsed;
-    std::string errors;
-    if (::Json::CharReaderBuilder builder;
-        !::Json::parseFromStream(builder, is, &parsed, &errors)) {
-      handler.OnJsonParseError("jsoncpp parse error: " + errors);
-      return false;
-    }
-    out = std::move(parsed);
-    return true;
+  static void AddNull(OJ& owned, J& parent, std::string_view key) noexcept {
+    parent[key] = Json::Value(Json::nullValue);
+  }
+  static J* AddChild(OJ&, J& parent, std::string_view key) noexcept {
+    J& child = parent[key];
+    child = Json::Value(Json::objectValue);
+    return &child;
+  }
+  static void RemoveChild(J& parent, std::string_view key) noexcept {
+    parent.removeMember(key);
+  }
+  static J* AddArray(OJ&, J& parent, std::string_view key) noexcept {
+    J& child = parent[key];
+    child = Json::Value(Json::arrayValue);
+    return &child;
+  }
+  static void Copy(OJ&, const J& src, J& dst) noexcept { dst = src; }
+  static void Move(OJ&, J&& src, J& dst) noexcept { dst = std::move(src); }
+  template <JsonType T>
+    requires(!TypeList<Object, Null>::Contains<T>())
+  static void Append(OJ&, J& array,
+                     const JsonAccessTypeMap::GetV<T>& value) noexcept {
+    array.append(value);
+  }
+  static J* AppendObject(OJ&, J& array) noexcept {
+    array.append(Json::Value(Json::objectValue));
+    return &array.back();
+  }
+  template <JsonType T>
+    requires(!TypeList<Object, Null>::Contains<T>())
+  static void WriteNode(OJ&, J& node, const JsonAccessTypeMap::GetV<T>& val) {
+    node = val;
   }
 };
 
 }  // namespace sc::json
-
-#endif  // SCCOMMON_JSONCPP_H

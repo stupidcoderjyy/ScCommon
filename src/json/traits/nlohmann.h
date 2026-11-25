@@ -2,10 +2,9 @@
 // Created by PC on 2026/9/13.
 //
 
-#ifndef SCCOMMON_NLOHMANN_H
-#define SCCOMMON_NLOHMANN_H
+#pragma once
 
-#include <exception>
+#include <cstdint>
 #include <istream>
 #include <iterator>
 #include <limits>
@@ -14,7 +13,6 @@
 #include <string_view>
 #include <utility>
 
-#include "../json_owner.h"
 #include "../json_traits.h"
 
 namespace sc::json {
@@ -23,198 +21,121 @@ template <>
 struct JsonTypeTraits<nlohmann::json> {
   using Json = nlohmann::json;
 
-  static bool IsObject(const Json& json) { return json.is_object(); }
-  static bool IsArray(const Json& json) { return json.is_array(); }
-  static bool IsInt(const Json& json) {
-    if (json.is_number_unsigned()) {
-      return json.get<std::uint64_t>() <=
-             static_cast<std::uint64_t>(std::numeric_limits<int>::max());
+  template <JsonType T>
+  static bool Is(const Json& json) noexcept {
+    if constexpr (std::is_same_v<T, Object>) {
+      return json.is_object();
+    } else if constexpr (std::is_same_v<T, Array>) {
+      return json.is_array();
+    } else if constexpr (std::is_same_v<T, Int>) {
+      if (json.is_number_unsigned()) {
+        return json.get<std::uint64_t>() <=
+               static_cast<std::uint64_t>((std::numeric_limits<int>::max)());
+      }
+      if (json.is_number_integer()) {
+        const auto value = json.get<std::int64_t>();
+        return value >= (std::numeric_limits<int>::min)() &&
+               value <= (std::numeric_limits<int>::max)();
+      }
+      return false;
+    } else if constexpr (std::is_same_v<T, Uint>) {
+      if (json.is_number_unsigned()) {
+        return json.get<std::uint64_t>() <=
+               static_cast<std::uint64_t>(
+                   (std::numeric_limits<unsigned int>::max)());
+      }
+      if (json.is_number_integer()) {
+        const auto value = json.get<std::int64_t>();
+        return value >= 0 &&
+               value <= static_cast<std::int64_t>(
+                            (std::numeric_limits<unsigned int>::max)());
+      }
+      return false;
+    } else if constexpr (std::is_same_v<T, Int64>) {
+      if (json.is_number_unsigned()) {
+        return json.get<std::uint64_t>() <=
+               static_cast<std::uint64_t>(
+                   (std::numeric_limits<std::int64_t>::max)());
+      }
+      return json.is_number_integer();
+    } else if constexpr (std::is_same_v<T, Uint64>) {
+      if (json.is_number_unsigned()) {
+        return true;
+      }
+      return json.is_number_integer() && json.get<std::int64_t>() >= 0;
+    } else if constexpr (std::is_same_v<T, Double>) {
+      return json.is_number();
+    } else if constexpr (std::is_same_v<T, String>) {
+      return json.is_string();
+    } else if constexpr (std::is_same_v<T, Bool>) {
+      return json.is_boolean();
+    } else if constexpr (std::is_same_v<T, Null>) {
+      return json.is_null();
+    } else {
+      return false;
     }
-    if (json.is_number_integer()) {
-      const std::int64_t v = json.get<std::int64_t>();
-      return v >= std::numeric_limits<int>::min() &&
-             v <= std::numeric_limits<int>::max();
-    }
-    return false;
   }
-  static bool IsUint(const Json& json) {
-    if (json.is_number_unsigned()) {
-      return json.get<std::uint64_t>() <=
-             static_cast<std::uint64_t>(
-                 std::numeric_limits<unsigned int>::max());
-    }
-    if (json.is_number_integer()) {
-      const std::int64_t v = json.get<std::int64_t>();
-      return v >= 0 && v <= static_cast<std::int64_t>(
-                                std::numeric_limits<unsigned int>::max());
-    }
-    return false;
-  }
-  static bool IsInt64(const Json& json) {
-    if (json.is_number_unsigned()) {
-      return json.get<std::uint64_t>() <=
-             static_cast<std::uint64_t>(
-                 (std::numeric_limits<std::int64_t>::max)());
-    }
-    return json.is_number_integer();
-  }
-  static bool IsUint64(const Json& json) {
-    if (json.is_number_integer()) {
-      return json.get<std::int64_t>() >= 0;
-    }
-    return json.is_number_unsigned();
-  }
-  static bool IsDouble(const Json& json) { return json.is_number_float(); }
-  static bool IsString(const Json& json) { return json.is_string(); }
-  static bool IsBool(const Json& json) { return json.is_boolean(); }
-  static bool IsNull(const Json& json) { return json.is_null(); }
 };
 
 template <>
 struct JsonAccessTraits<nlohmann::json> {
   using Json = nlohmann::json;
 
-  static bool GetInt(const Json& json, int& out) {
-    if (json.is_number_unsigned()) {
-      const std::uint64_t v = json.get<std::uint64_t>();
-      if (v > static_cast<std::uint64_t>((std::numeric_limits<int>::max)())) {
-        return false;
+  template <JsonType T>
+    requires(!TypeList<Object, Array, Null>::Contains<T>())
+  static auto Get(const Json& json) noexcept -> JsonAccessTypeMap::GetV<T> {
+    try {
+      if constexpr (std::is_same_v<T, Int>) {
+        return json.get<int>();
+      } else if constexpr (std::is_same_v<T, Uint>) {
+        return json.get<unsigned int>();
+      } else if constexpr (std::is_same_v<T, Int64>) {
+        return json.get<std::int64_t>();
+      } else if constexpr (std::is_same_v<T, Uint64>) {
+        return json.get<std::uint64_t>();
+      } else if constexpr (std::is_same_v<T, Double>) {
+        return json.get<double>();
+      } else if constexpr (std::is_same_v<T, String>) {
+        return std::string_view{json.get_ref<const std::string&>()};
+      } else if constexpr (std::is_same_v<T, Bool>) {
+        return json.get<bool>();
       }
-      out = static_cast<int>(v);
-      return true;
+    } catch (...) {
     }
-    if (json.is_number_integer()) {
-      const std::int64_t v = json.get<std::int64_t>();
-      if (v < (std::numeric_limits<int>::min)() ||
-          v > (std::numeric_limits<int>::max)()) {
-        return false;
-      }
-      out = static_cast<int>(v);
-      return true;
-    }
-    return false;
-  }
-  static bool GetUint(const Json& json, unsigned int& out) {
-    if (json.is_number_unsigned()) {
-      const std::uint64_t v = json.get<std::uint64_t>();
-      if (v > static_cast<std::uint64_t>(
-                  (std::numeric_limits<unsigned int>::max)())) {
-        return false;
-      }
-      out = static_cast<unsigned int>(v);
-      return true;
-    }
-    if (json.is_number_integer()) {
-      const std::int64_t v = json.get<std::int64_t>();
-      if (v < 0 || v > static_cast<std::int64_t>(
-                           (std::numeric_limits<unsigned int>::max)())) {
-        return false;
-      }
-      out = static_cast<unsigned int>(v);
-      return true;
-    }
-    return false;
-  }
-  static bool GetInt64(const Json& json, std::int64_t& out) {
-    if (json.is_number_unsigned()) {
-      const std::uint64_t v = json.get<std::uint64_t>();
-      if (v > static_cast<std::uint64_t>(
-                  (std::numeric_limits<std::int64_t>::max)())) {
-        return false;
-      }
-      out = static_cast<std::int64_t>(v);
-      return true;
-    }
-    if (!json.is_number_integer()) {
-      return false;
-    }
-    out = json.get<std::int64_t>();
-    return true;
-  }
-  static bool GetUint64(const Json& json, std::uint64_t& out) {
-    if (json.is_number_unsigned()) {
-      out = json.get<std::uint64_t>();
-      return true;
-    }
-    if (json.is_number_integer()) {
-      const std::int64_t v = json.get<std::int64_t>();
-      if (v < 0) {
-        return false;
-      }
-      out = static_cast<std::uint64_t>(v);
-      return true;
-    }
-    return false;
-  }
-  static bool GetDouble(const Json& json, double& out) {
-    if (!json.is_number()) {
-      return false;
-    }
-    out = json.get<double>();
-    return true;
-  }
-  static bool GetString(const Json& json, std::string_view& out) {
-    if (!json.is_string()) {
-      return false;
-    }
-    out = json.get_ref<const std::string&>();
-    return true;
-  }
-  static bool GetBool(const Json& json, bool& out) {
-    if (!json.is_boolean()) {
-      return false;
-    }
-    out = json.get<bool>();
-    return true;
+    return {};
   }
 
-  static const Json* TryGetChild(const Json& json, std::string_view key) {
-    if (!json.is_object()) {
-      return nullptr;
-    }
-    const auto it = json.find(key);
-    return it == json.end() ? nullptr : &*it;
+  static const Json* GetArrayElement(const Json* json, size_t i) noexcept {
+    return &(*json)[i];
   }
-  static std::size_t GetArraySize(const Json& json) { return json.size(); }
-  static const Json& GetArrayElement(const Json& json, std::size_t index) {
-    return json.at(index);
+
+  static size_t GetArraySize(const Json* json) noexcept { return json->size(); }
+
+  static const Json* GetChild(const Json* json, std::string_view key) noexcept {
+    const auto it = json->find(std::string(key));
+    return it == json->end() ? nullptr : &it.value();
   }
-  static const Json* NextArrayElement(const Json&, const Json* current,
-                                      std::size_t) noexcept {
-    return current + 1;
-  }
-};
 
-template <>
-struct JsonOtherTraits<nlohmann::json> {
-  using Json = nlohmann::json;
-
-  static std::string ToString(const Json& json) { return json.dump(); }
-
-  static void ToStream(std::ostream& os, const Json& json) { os << json; }
-
-  // Json迭代器 (C++20)
   struct MemberIterator {
-    // 距离类型
     using difference_type = std::ptrdiff_t;
-    // 指定迭代器能力
-    using iterator_concept = std::forward_iterator_tag;
-    // 类型
     using value_type = std::pair<std::string_view, const Json*>;
+    using iterator_concept = std::forward_iterator_tag;
 
     value_type operator*() const {
       return {std::string_view(it.key()), &it.value()};
     }
+
     MemberIterator& operator++() {
       ++it;
       return *this;
     }
-    // 后置自增
+
     MemberIterator operator++(int) {
       auto copy = *this;
       ++it;
       return copy;
     }
+
     bool operator==(const MemberIterator& other) const {
       return it == other.it;
     }
@@ -222,189 +143,128 @@ struct JsonOtherTraits<nlohmann::json> {
     Json::const_iterator it{};
   };
 
-  static MemberIterator MemberBegin(const Json& json) {
-    return {.it = json.begin()};
-  }
-  static MemberIterator MemberEnd(const Json& json) {
-    return {.it = json.end()};
+  static MemberIterator MemberBegin(const Json* json) noexcept {
+    return {json->begin()};
   }
 
-  static Json Create() { return Json::object(); }
+  static MemberIterator MemberEnd(const Json* json) noexcept {
+    return {json->end()};
+  }
+};
+
+template <>
+struct OwnedJson<nlohmann::json> {
+  using Type = nlohmann::json;
+};
+
+template <>
+struct JsonOwnerTraits<nlohmann::json> {
+  using Json = nlohmann::json;
+  using OJ = OwnedJson<Json>::Type;
+
+  template <bool kMuteError = false>
+  static bool Parse(std::string_view text, OJ& out) {
+    try {
+      out = Json::parse(text);
+      return true;
+    } catch (const std::exception&) {
+      if constexpr (!kMuteError) throw;
+      return false;
+    }
+  }
+
+  template <bool kMuteError = false>
+  static bool Parse(std::istream& input, OJ& out) {
+    try {
+      out = Json::parse(input);
+      return true;
+    } catch (const std::exception&) {
+      if constexpr (!kMuteError) throw;
+      return false;
+    }
+  }
+
+  static OJ Create() { return Json::object(); }
+
+  template <bool kPrintFormatted = false>
+  static std::string ToString(const OJ& json) {
+    return json.dump(kPrintFormatted ? 2 : -1);
+  }
+
+  template <bool kPrintFormatted = false>
+  static void ToStream(const OJ& json, std::ostream& os) {
+    os << json.dump(kPrintFormatted ? 2 : -1);
+  }
 };
 
 template <>
 struct JsonWriteTraits<nlohmann::json> {
   using Json = nlohmann::json;
+  using OJ = OwnedJson<Json>::Type;
 
-  static Json* AddChild(JsonOwnerStorage<Json>&, const Json& parent,
-                        std::string_view name) noexcept {
-    try {
-      auto& node = const_cast<Json&>(parent);
-      if (!node.is_object()) {
-        return nullptr;
-      }
-      const std::string key(name);
-      if (auto it = node.find(key); it != node.end()) {
-        return &*it;
-      }
-      node[key] = Json::object();
-      return &node[key];
-    } catch (...) {
-      return nullptr;
+  template <JsonType T>
+    requires(!TypeList<Object, Null>::Contains<T>())
+  static void Add(OJ&, Json& parent, std::string_view key,
+                  const JsonAccessTypeMap::GetV<T>& value) noexcept {
+    if constexpr (std::is_same_v<T, String>) {
+      parent[key] = std::string(value);
+    } else {
+      parent[key] = value;
     }
   }
 
-  static bool RemoveChild(JsonOwnerStorage<Json>&, Json& parent,
-                          std::string_view name) noexcept {
-    try {
-      if (!parent.is_object()) {
-        return false;
-      }
-      const std::string key(name);
-      if (auto it = parent.find(key); it == parent.end()) {
-        return false;
-      } else {
-        parent.erase(it);
-        return true;
-      }
-    } catch (...) {
-      return false;
+  static void AddNull(OJ&, Json& parent, std::string_view key) noexcept {
+    parent[key] = nullptr;
+  }
+
+  static Json* AddChild(OJ&, Json& parent, std::string_view key) noexcept {
+    auto& child = parent[key];
+    child = Json::object();
+    return &child;
+  }
+
+  static void RemoveChild(Json& parent, std::string_view key) noexcept {
+    parent.erase(std::string(key));
+  }
+
+  static Json* AddArray(OJ&, Json& parent, std::string_view key) noexcept {
+    auto& child = parent[key];
+    child = Json::array();
+    return &child;
+  }
+
+  static void Copy(OJ&, const Json& src, Json& dst) noexcept { dst = src; }
+
+  static void Move(OJ&, Json&& src, Json& dst) noexcept {
+    dst = std::move(src);
+  }
+
+  template <JsonType T>
+    requires(!TypeList<Object, Null>::Contains<T>())
+  static void Append(OJ&, Json& array,
+                     const JsonAccessTypeMap::GetV<T>& value) noexcept {
+    if constexpr (std::is_same_v<T, String>) {
+      array.push_back(std::string(value));
+    } else {
+      array.push_back(value);
     }
   }
 
-  static bool Copy(JsonOwnerStorage<Json>&, const Json& src,
-                   Json& dst) noexcept {
-    try {
-      dst = src;
-      return true;
-    } catch (...) {
-      return false;
+  static Json* AppendObject(OJ&, Json& array) noexcept {
+    array.push_back(Json::object());
+    return &array.back();
+  }
+
+  template <JsonType T>
+    requires(!TypeList<Object, Null>::Contains<T>())
+  static void WriteNode(OJ&, Json& node,
+                        const JsonAccessTypeMap::GetV<T>& value) noexcept {
+    if constexpr (std::is_same_v<T, String>) {
+      node = std::string(value);
+    } else {
+      node = value;
     }
-  }
-
-  static bool Move(JsonOwnerStorage<Json>&, Json&& src, Json& dst) noexcept {
-    try {
-      dst = std::move(src);
-      return true;
-    } catch (...) {
-      return false;
-    }
-  }
-
-  static void EmptyObject(JsonOwnerStorage<Json>&, Json& node) noexcept {
-    node = Json::object();
-  }
-
-  static Json* AddInt(JsonOwnerStorage<Json>&, const Json& parent,
-                      std::string_view name, int value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static Json* AddUint(JsonOwnerStorage<Json>&, const Json& parent,
-                       std::string_view name, unsigned int value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static Json* AddInt64(JsonOwnerStorage<Json>&, const Json& parent,
-                        std::string_view name, std::int64_t value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static Json* AddUint64(JsonOwnerStorage<Json>&, const Json& parent,
-                         std::string_view name, std::uint64_t value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static Json* AddDouble(JsonOwnerStorage<Json>&, const Json& parent,
-                         std::string_view name, double value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static Json* AddBool(JsonOwnerStorage<Json>&, const Json& parent,
-                       std::string_view name, bool value) noexcept {
-    return SetAt(parent, name, value);
-  }
-  static Json* AddNull(JsonOwnerStorage<Json>&, const Json& parent,
-                       std::string_view name) noexcept {
-    return SetAt(parent, name, nullptr);
-  }
-  static Json* AddString(JsonOwnerStorage<Json>&, const Json& parent,
-                         std::string_view name,
-                         std::string_view value) noexcept {
-    return SetAt(parent, name, std::string(value));
-  }
-
-  static Json* AddList(JsonOwnerStorage<Json>&, const Json& parent,
-                       std::string_view name) noexcept {
-    return SetAt(parent, name, Json::array());
-  }
-
-  template <typename T>
-  static Json* Append(JsonOwnerStorage<Json>&, Json& array,
-                      const T& value) noexcept {
-    try {
-      if constexpr (std::is_same_v<T, int> || std::is_same_v<T, unsigned int> ||
-                    std::is_same_v<T, std::int64_t> ||
-                    std::is_same_v<T, std::uint64_t> ||
-                    std::is_same_v<T, double> || std::is_same_v<T, bool>) {
-        array.push_back(value);
-        return &array.back();
-      } else {
-        return nullptr;
-      }
-    } catch (...) {
-      return nullptr;
-    }
-  }
-
-  static Json* AppendObject(JsonOwnerStorage<Json>&, Json& array) noexcept {
-    try {
-      array.push_back(Json::object());
-      return &array.back();
-    } catch (...) {
-      return nullptr;
-    }
-  }
-
- private:
-  template <typename T>
-  static Json* SetAt(const Json& parent, std::string_view name,
-                     T&& value) noexcept {
-    try {
-      auto& node = const_cast<Json&>(parent);
-      if (!node.is_object()) {
-        return nullptr;
-      }
-      const std::string key(name);
-      if (auto it = node.find(key); it != node.end()) {
-        *it = std::forward<T>(value);
-        return &*it;
-      }
-      return &node.emplace(key, std::forward<T>(value)).first.value();
-    } catch (...) {
-      return nullptr;
-    }
-  }
-};
-
-template <JsonErrorHandler E>
-struct JsonParseTraits<nlohmann::json, E> {
-  static bool Parse(std::string_view text, nlohmann::json& out, E& handler) {
-    try {
-      out = nlohmann::json::parse(text.data(), text.data() + text.size());
-    } catch (std::exception& e) {
-      handler.OnJsonParseError(e.what());
-      return false;
-    }
-    return true;
-  }
-
-  static bool Parse(std::istream& is, nlohmann::json& out, E& handler) {
-    try {
-      out = nlohmann::json::parse(is);
-    } catch (std::exception& e) {
-      handler.OnJsonParseError(e.what());
-      return false;
-    }
-    return true;
   }
 };
 
 }  // namespace sc::json
-
-#endif  // SCCOMMON_NLOHMANN_H

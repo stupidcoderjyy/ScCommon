@@ -14,7 +14,7 @@ else ()
 endif ()
 
 # 代码格式化
-function(add_format_target TARGET)
+function(add_format_target TARGET_SUFFIX)
     if (NOT CLANG_FORMAT)
         return()
     endif ()
@@ -28,7 +28,7 @@ function(add_format_target TARGET)
         endif ()
     endforeach ()
     file(GLOB_RECURSE ALL_SOURCE_FILES ${_format_patterns})
-    add_custom_target(${TARGET}
+    add_custom_target(format_${TARGET_SUFFIX}
         COMMAND ${CLANG_FORMAT} -i -style=file ${ALL_SOURCE_FILES}
         COMMENT "Running clang-format on all source files."
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}

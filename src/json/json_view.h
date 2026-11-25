@@ -1,107 +1,67 @@
 //
-// Created by PC on 2026/9/14.
+// Created by PC on 2026/11/15.
 //
 
-#ifndef SCCOMMON_JSON_VIEW_H
-#define SCCOMMON_JSON_VIEW_H
+#pragma once
 
-#include <string_view>
-
+#include "detail/path_detail.h"
 #include "json_owner.h"
 #include "mixin/json_access_mixin.h"
 #include "mixin/json_traits_mixin.h"
-#include "util/json_detail.h"
-#include "util/json_error.h"
-
-#if defined(NLOHMANN_JSON_HPP) || defined(INCLUDE_NLOHMANN_JSON_HPP_) || \
-    __has_include(<nlohmann/json.hpp>)
-#include "traits/nlohmann.h"
-#endif
-#if defined(RAPIDJSON_DOCUMENT_H_) || __has_include(<rapidjson/document.h>)
-#include "traits/rapidjson.h"
-#endif
-#if defined(JSON_JSON_H_INCLUDED) || __has_include(<json/json.h>)
-#include "traits/jsoncpp.h"
-#endif
+#include "path.h"
+#include "policy.h"
 
 namespace sc::json {
 
-template <typename Json, JsonErrorHandler E>
+template <typename Json, JsonPolicy... P0>
 class JsonArrayView;
 
-template <typename Json, JsonErrorHandler E>
+template <typename Json, JsonPolicy... P0>
 class JsonObjectView;
 
-template <typename Json, JsonErrorHandler E = DefaultJsonErrorHandler>
-class JsonView : public JsonTraitsMixin<JsonView<Json, E>, Json>,
-                 public JsonAccessMixin<JsonView<Json, E>, Json> {
+template <typename Json, JsonPolicy... P0>
+class JsonView : public JsonTraitsMixin<JsonView<Json, P0...>, Json>,
+                 public JsonAccessMixin<JsonView<Json, P0...>, Json, P0...> {
  public:
-  using JsonT = Json;
-  using ErrorHandlerT = E;
+  using J = Json;
+  using Policies = Policies<P0...>;
 
+  // 构造一个无效的Json视图
   JsonView() noexcept = default;
-  explicit JsonView(const Json& json,
-                    E& handler = GetDefaultErrorHandler<E>()) noexcept
-      : json_(&json), handler_(&handler) {}
-  template <JsonErrorHandler OwnerE>
-  explicit JsonView(const JsonOwner<Json, OwnerE>& owner,
-                    E& handler = GetDefaultErrorHandler<E>())
-      : json_(owner ? &owner.json() : nullptr), handler_(&handler) {}
-
-  // 禁止临时JsonOwner构造
-  template <JsonErrorHandler OwnerE>
-  explicit JsonView(JsonOwner<Json, OwnerE>&& owner,
-                    E& handler = GetDefaultErrorHandler<E>()) = delete;
-
+  // 从外部json构造视图
+  explicit JsonView(const J& json) noexcept : json_(&json) {}
+  // 从JsonOwner构造视图
+  explicit JsonView(const JsonOwner<J>& owner) noexcept
+      : json_(owner ? &owner.json() : nullptr) {}
+  // 拷贝移动构造
   JsonView(const JsonView&) noexcept = default;
   JsonView(JsonView&&) noexcept = default;
   JsonView& operator=(const JsonView&) noexcept = default;
   JsonView& operator=(JsonView&&) noexcept = default;
 
-  template <AccessPolicy Policy = Optional, std::size_t N>
+  template <JsonPolicy... P, size_t N>
   JsonView View(const Parts<N>& path) const {
-    if (!valid()) {
-      return JsonView{};
+    auto* node = detail::Resolve(json_, path);
+    if (!node) [[unlikely]] {
+      detail::OnPathResolveError<P...>(this, path);
+      return {};
     }
-    const Json* node = detail::ResolvePath<Json, N>(json_, path);
-    if (!node && std::is_same_v<Policy, Required>) {
-      error_handler().OnPathResolveError(detail::PathString(path), {});
-    }
-    return node ? JsonView{*node, error_handler()} : JsonView{};
+    return JsonView{*node};
   }
 
-  template <AccessPolicy Policy = Optional>
-  JsonView View(std::string_view name) const {
-    return View<Policy>(Parts{name});
-  }
+  template <size_t N>
+  JsonArrayView<J, P0...> ViewArray(const Parts<N>& path) const;
 
-  template <AccessPolicy Policy = Optional, std::size_t N>
-  JsonArrayView<Json, E> ViewArray(const Parts<N>& path) const;
-
-  template <AccessPolicy Policy = Optional>
-  JsonArrayView<Json, E> ViewArray(std::string_view name) const;
-
-  template <AccessPolicy Policy = Optional, std::size_t N>
-  JsonObjectView<Json, E> ViewObject(const Parts<N>& path) const;
-
-  template <AccessPolicy Policy = Optional>
-  JsonObjectView<Json, E> ViewObject(std::string_view name) const;
+  template <size_t N>
+  JsonObjectView<J, P0...> ViewObject(const Parts<N>& path) const;
 
   [[nodiscard]] bool valid() const noexcept { return json_; }
-  [[nodiscard]] const Json* node() const noexcept { return json_; }
+  [[nodiscard]] const J* node() const noexcept { return json_; }
 
   explicit operator bool() const noexcept { return valid(); }
 
  private:
-  friend class JsonTraitsMixin<JsonView, Json>;
-  friend class JsonAccessMixin<JsonView, Json>;
-
-  [[nodiscard]] E& error_handler() const noexcept { return *handler_; }
-
-  const Json* json_{nullptr};
-  E* handler_{nullptr};
+  const J* json_{};
 };
 
 }  // namespace sc::json
-
-#endif  // SCCOMMON_JSON_VIEW_H

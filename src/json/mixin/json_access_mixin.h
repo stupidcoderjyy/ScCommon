@@ -1,193 +1,203 @@
 //
-// Created by jiangyuyun3 on 2026/9/14.
+// Created by jiangyuyun3 on 2026/11/18.
 //
 
-#ifndef SCCOMMON_JSON_ACCESS_MIXIN_H
-#define SCCOMMON_JSON_ACCESS_MIXIN_H
-
-#include <array>
-#include <cstddef>
-#include <string>
-#include <string_view>
-#include <type_traits>
-#include <utility>
-
-#include "../../reflect/pfr.hpp"
-#include "../util/json_detail.h"
-#include "../util/json_error.h"
-#include "../util/json_read_write.h"
+#pragma once
+#include "../../reflect/field_access.h"
+#include "../detail/error.h"
+#include "../policy.h"
+#include "../type_traits.h"
+#include "reflect/enum_access.h"
 
 namespace sc::json {
 
-template <typename Derived, typename Json>
+template <typename Derived, typename J, JsonPolicy... P0>
 class JsonAccessMixin {
  public:
-  template <typename T, AccessPolicy Policy = Optional, std::size_t N>
+  using AccessTraits = JsonAccessTraits<J>;
+  using TypeTraits = JsonTypeTraits<J>;
+  using Policies = Policies<P0...>;
+
+  template <JsonPolicy... P, typename T, size_t N>
   void Put(const Parts<N>& path, T& out) {
-    const Json* target;
-    const Json* base = self().node();
-    if constexpr (N == 0) {
-      static_assert(detail::is_self_accessible_v<T>,
-                    "detail::is_self_accessible_v");
-      target = base;
-    } else if constexpr (N == 1) {
-      target = base && !path[0].empty() && path[0].front() != '['
-                   ? JsonTraits<Json>::TryGetChild(*base, path[0])
-                   : detail::Step<Json>(base, path[0]);
-    } else {
-      target = detail::ResolvePath<Json, N>(base, path);
-    }
-    if (!target) {
-      if constexpr (std::is_same_v<Policy, Required>)
-        self().error_handler().OnPathResolveError(detail::PathString(path),
-                                                  "Put");
-      return;
-    }
-    if (!LoadType<Policy, T>(*target, out)) {
-      if constexpr (std::is_same_v<Policy, Required>)
-        self().error_handler().OnTypeMismatch(detail::PathString(path), "Put");
+    if (auto* node = detail::Resolve(Node(), path)) [[likely]] {
+      if constexpr (sizeof...(P) != 0) {
+        PutType<P...>(path, node, out);
+      } else {
+        PutType<P0...>(path, node, out);
+      }
+    } else if constexpr (!common::is_optional_v<T>) {
+      detail::OnPathResolveError<P...>(self(), path);
     }
   }
 
-  template <typename T, AccessPolicy Policy = Optional>
-  void Put(std::string_view name, T& out) {
-    Put<T, Policy>(Parts{name}, out);
-  }
-
-  template <typename T, std::size_t N>
-  void PutF(const Parts<N>& path, T& out) {
-    Put<T, Required>(path, out);
-  }
-
-  template <typename T>
-  void PutF(std::string_view name, T& out) {
-    Put<T, Required>(name, out);
-  }
-
-  template <typename T, AccessPolicy Policy = Optional, std::size_t N>
+  template <typename T, JsonPolicy... P, size_t N>
   [[nodiscard]] T Get(const Parts<N>& path) {
     T val{};
-    Put<T, Policy>(path, val);
+    Put<P...>(path, val);
     return val;
   }
 
-  template <typename T, std::size_t N>
-  [[nodiscard]] T GetF(const Parts<N>& path) {
-    return Get<T, Required>(path);
-  }
-
-  template <typename T, AccessPolicy Policy = Optional>
-  [[nodiscard]] T Get(std::string_view name) {
-    return Get<T, Policy>(Parts{name});
-  }
-
-  template <typename T>
-  [[nodiscard]] T GetF(std::string_view name) {
-    return Get<T, Required>(name);
-  }
-
  private:
-  Derived& self() noexcept { return static_cast<Derived&>(*this); }
+  Derived* self() noexcept { return static_cast<Derived*>(this); }
 
-  template <AccessPolicy Policy, typename T>
-  bool LoadType(const Json& node, T& out) {
-    if constexpr (reflect::is_reflectable_v<T>) {
-      LoadFields<Policy>(node, out,
-                         std::make_index_sequence<reflect::FieldCount<T>()>{});
-      return true;
-    } else if constexpr (detail::is_sequence_v<T>) {
-      if (!JsonTraits<Json>::IsArray(node)) [[unlikely]] {
-        return false;
-      }
-      const std::size_t size = JsonTraits<Json>::GetArraySize(node);
-      out.clear();
-      using E = T::value_type;
-      if constexpr (detail::is_list_v<T>) {  // 快速路径
-        out.resize(size);
-        const Json* json_element =
-            size == 0 ? nullptr : &JsonTraits<Json>::GetArrayElement(node, 0);
-        for (std::size_t i = 0; i < size; ++i) {
-          if (!LoadType<Policy>(*json_element, out[i])) [[unlikely]] {
-            // 遇到不匹配的类型直接终止
-            out.resize(i);
-            return false;
-          }
-          json_element =
-              JsonTraits<Json>::NextArrayElement(node, json_element, i + 1);
-        }
-      } else {  // 不支持is_list_v的列表回退路径
-        if constexpr (requires { out.reserve(std::size_t{}); }) {
-          out.reserve(size);
-        }
-        const Json* json_element =
-            size == 0 ? nullptr : &JsonTraits<Json>::GetArrayElement(node, 0);
-        for (std::size_t i = 0; i < size; ++i) {
-          E element{};
-          if (!LoadType<Policy>(*json_element, element)) {
-            // 遇到不匹配的类型直接终止
-            return false;
-          }
-          out.push_back(std::move(element));
-          json_element =
-              JsonTraits<Json>::NextArrayElement(node, json_element, i + 1);
-        }
-      }
-      return true;
-    } else if constexpr (detail::is_map_v<T>) {
-      if (!JsonTraits<Json>::IsObject(node)) {
-        return false;
-      }
-      out.clear();
-      for (auto it = JsonTraits<Json>::MemberBegin(node);
-           it != JsonTraits<Json>::MemberEnd(node); ++it) {
-        const auto member = *it;
-        using Mapped = T::mapped_type;
-        Mapped value{};
-        if (!LoadType<Policy>(*member.second, value)) {
-          return false;
-        }
-        out.emplace(std::string(member.first), std::move(value));
-      }
-      return true;
+  const J* Node() const noexcept {
+    return static_cast<const Derived*>(this)->node();
+  }
+
+  template <JsonPolicy... P, typename T, size_t N>
+  void PutType(const Parts<N>& path, const J* node, T& out) {
+    // node不能为空
+    if constexpr (common::is_seq_v<T> && !common::is_char_sequence_v<T>) {
+      PutSeq<P...>(path, node, out);
+    } else if constexpr (common::is_map_v<T>) {
+      PutMap<P...>(path, node, out);
+    } else if constexpr (reflect::is_reflectable_v<T>) {
+      PutAggregate<P...>(path, node, out);
+    } else if constexpr (std::is_enum_v<T>) {
+      PutEnum<P...>(path, node, out);
+    } else if constexpr (common::is_optional_v<T>) {
+      PutOptional<P...>(path, node, out);
+    } else if constexpr (common::is_tuple_like_v<T>) {
+      PutTuple<P...>(path, node, out);
+    } else if constexpr (is_json_type_v<T>) {
+      // 使用JsonAccessTraits
+      out = AccessTraits::template Get<JsonAccessTypeMap::GetK<T>>(*node);
+    } else if constexpr (common::is_char_sequence_v<T>) {
+      // std::string 特殊处理
+      out = AccessTraits::template Get<String>(*node);
     } else {
-      return Extractor<Json, T>::Extract(node, out);
+      static_assert(false, "sc::json: unimplemented type");
     }
   }
 
-  template <AccessPolicy Policy, typename T, std::size_t... I>
-  void LoadFields(const Json& node, T& out, std::index_sequence<I...>) {
-    std::array<const Json*, sizeof...(I)> children{};
-    if (JsonTraits<Json>::IsObject(node)) {
-      for (auto it = JsonTraits<Json>::MemberBegin(node);
-           it != JsonTraits<Json>::MemberEnd(node); ++it) {
-        const auto member = *it;
-        const auto alias = reflect::detail::AliasFieldName<T>(member.first);
-        (((member.first == reflect::FieldName<I, T>() ||
-           alias == reflect::FieldName<I, T>()) &&
-                  children[I] == nullptr
-              ? static_cast<void>(children[I] = member.second)
-              : void()),
-         ...);
-      }
-    }
-    (LoadField<Policy, I>(children[I], out), ...);
+#define PUT_SEQ_ELEMENT()                                                 \
+  {                                                                       \
+    PutType<P...>(path, AccessTraits::GetArrayElement(node, i++), *it++); \
   }
 
-  template <AccessPolicy Policy, std::size_t I, typename T>
-  void LoadField(const Json* child, T& out) {
-    constexpr auto name = reflect::FieldName<I, T>();
-    if (!child) {
-      if constexpr (std::is_same_v<Policy, Required>) {
-        self().error_handler().OnPathResolveError(name, "LoadField");
-      }
+  template <JsonPolicy... P, typename T, size_t N>
+    requires(common::is_seq_v<T>)
+  void PutSeq(const Parts<N>& path, const J* node, T& out) {
+    if (!TypeTraits::template Is<Array>(*node)) [[unlikely]] {
+      detail::OnTypeMismatchError<P...>(this, path);
       return;
     }
-    if (!LoadType<Policy>(*child, reflect::GetField<I, T>(out))) {
-      self().error_handler().OnTypeMismatch(name, "LoadField");
+    size_t size = AccessTraits::GetArraySize(node);
+    if constexpr (is_resizable_seq_v<T>) {
+      out.resize(size);
+    } else {  // 不可变长容器
+      size = std::min(size, out.size());
     }
+    size_t i{};
+    auto it = out.begin();
+    while (i + 8 <= size) [[likely]] {
+      PUT_SEQ_ELEMENT();
+      PUT_SEQ_ELEMENT();
+      PUT_SEQ_ELEMENT();
+      PUT_SEQ_ELEMENT();
+      PUT_SEQ_ELEMENT();
+      PUT_SEQ_ELEMENT();
+      PUT_SEQ_ELEMENT();
+      PUT_SEQ_ELEMENT();
+    }
+    while (i < size) [[likely]] {
+      PUT_SEQ_ELEMENT();
+    }
+  }
+
+#undef PUT_SEQ_ELEMENT
+
+  template <JsonPolicy... P, typename T, size_t N>
+    requires common::is_map_v<T>
+  void PutMap(const Parts<N>& path, const J* node, T& out) {
+    if (!TypeTraits::template Is<Object>(*node)) [[unlikely]] {
+      detail::OnTypeMismatchError<P...>(this, path);
+      return;
+    }
+    using K = T::key_type;
+    using M = T::mapped_type;
+    static_assert(common::is_char_sequence_v<K>,
+                  "sc::json PutMap: key type must be string");
+    auto end = AccessTraits::MemberEnd(node);
+    for (auto it = AccessTraits::MemberBegin(node); it != end; ++it) {
+      auto pair = *it;
+      M val;
+      PutType<P...>(path, pair.second, val);
+      if constexpr (common::is_c_string_v<K>) {
+        out.emplace(pair.first.data(), std::move(val));
+      } else {
+        out.emplace(pair.first, std::move(val));
+      }
+    }
+  }
+
+  template <JsonPolicy... P, typename T, size_t N>
+    requires reflect::is_reflectable_v<T>
+  void PutAggregate(const Parts<N>& path, const J* node, T& out) {
+    if (!TypeTraits::template Is<Object>(*node)) [[unlikely]] {
+      detail::OnTypeMismatchError<P...>(this, path);
+      return;
+    }
+    reflect::ForEachField(out, [&]<typename E>(auto name, E& ref) {
+      auto* child = AccessTraits::GetChild(node, name);
+      if (!child) [[unlikely]] {
+        detail::OnPathResolveError<P...>(this, path, std::format(".{}", name));
+        return;
+      }
+      PutType<P...>(path, child, ref);
+    });
+  }
+
+  template <JsonPolicy... P, typename T, size_t N>
+    requires std::is_enum_v<T>
+  void PutEnum(const Parts<N>& path, const J* node, T& out) {
+    if constexpr (TypeList<P...>::template Contains<EnumByName>()) {
+      if (!TypeTraits::template Is<String>(*node)) [[unlikely]] {
+        detail::OnTypeMismatchError<P...>(this, path);
+        return;
+      }
+      if (const auto name = AccessTraits::template Get<String>(*node);
+          !reflect::EnumNameToValue<T>(name, out)) {
+        detail::OnEnumFieldNotFoundError<P...>(path, name);
+      }
+    } else {
+      if (!TypeTraits::template Is<Int>(*node)) [[unlikely]] {
+        detail::OnTypeMismatchError<P...>(this, path);
+        return;
+      }
+      out = reflect::detail::CastEnumValue<T>(
+          AccessTraits::template Get<Int>(*node));
+    }
+  }
+
+  template <JsonPolicy... P, typename T, size_t N>
+    requires common::is_optional_v<T>
+  void PutOptional(const Parts<N>& path, const J* node, T& out) {
+    using E = T::value_type;
+    static_assert(!common::is_optional_v<E>,
+                  "sc::json: nested optional is forbidden");
+    E val;
+    PutType<P...>(path, node, val);
+    out.emplace(val);
+  }
+
+  template <JsonPolicy... P, typename T, size_t N>
+    requires common::is_tuple_like_v<T>
+  void PutTuple(const Parts<N>& path, const J* node, T& out) {
+    if (!TypeTraits::template Is<Array>(*node)) [[unlikely]] {
+      detail::OnTypeMismatchError<P...>(this, path);
+      return;
+    }
+    constexpr auto kTupleSize = std::tuple_size_v<T>;
+    IndexList<kTupleSize>::ForEach([&]<size_t I> {
+      auto* child = AccessTraits::GetArrayElement(node, I);
+      if (!child) [[unlikely]] {
+        detail::OnPathResolveError<P...>(this, path, std::format("[{}]", I));
+      }
+      PutType<P...>(path, child, std::get<I>(out));
+    });
   }
 };
 
 }  // namespace sc::json
-
-#endif  // SCCOMMON_JSON_ACCESS_MIXIN_H

@@ -15,9 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "json/json_view.h"
-#include "json/view/json_array_view.h"
-#include "json/view/json_object_view.h"
+#include "json.hpp"
 
 using namespace sc::json;
 
@@ -66,13 +64,13 @@ static void SC_BENCH_NAME(AccessScalarOurs)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   JsonView<SC_BENCH_TYPE> view(json);
   for (auto _ : state) {
-    auto i = view.GetF<int>("a.b"_p);
-    auto u = view.GetF<unsigned int>("u"_p);
-    auto i64 = view.GetF<std::int64_t>("i64"_p);
-    auto u64 = view.GetF<std::uint64_t>("u64"_p);
-    auto d = view.GetF<double>("d"_p);
-    auto flag = view.GetF<bool>("flag"_p);
-    auto s = view.GetF<std::string_view>("s"_p);
+    auto i = view.Get<int>("a.b"_p);
+    auto u = view.Get<unsigned int>("u"_p);
+    auto i64 = view.Get<std::int64_t>("i64"_p);
+    auto u64 = view.Get<std::uint64_t>("u64"_p);
+    auto d = view.Get<double>("d"_p);
+    auto flag = view.Get<bool>("flag"_p);
+    auto s = view.Get<std::string_view>("s"_p);
     benchmark::DoNotOptimize(i);
     benchmark::DoNotOptimize(u);
     benchmark::DoNotOptimize(i64);
@@ -109,13 +107,13 @@ static void SC_BENCH_NAME(AccessScalarLongKeyOurs)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   JsonView<SC_BENCH_TYPE> view(json);
   for (auto _ : state) {
-    auto i = view.GetF<int>("long_nested_key.long_nested_value"_p);
-    auto u = view.GetF<unsigned int>("unsigned_value"_p);
-    auto i64 = view.GetF<std::int64_t>("signed_64_value"_p);
-    auto u64 = view.GetF<std::uint64_t>("unsigned_64_value"_p);
-    auto d = view.GetF<double>("double_value"_p);
-    auto flag = view.GetF<bool>("boolean_value"_p);
-    auto s = view.GetF<std::string_view>("string_value"_p);
+    auto i = view.Get<int>("long_nested_key.long_nested_value"_p);
+    auto u = view.Get<unsigned int>("unsigned_value"_p);
+    auto i64 = view.Get<std::int64_t>("signed_64_value"_p);
+    auto u64 = view.Get<std::uint64_t>("unsigned_64_value"_p);
+    auto d = view.Get<double>("double_value"_p);
+    auto flag = view.Get<bool>("boolean_value"_p);
+    auto s = view.Get<std::string_view>("string_value"_p);
     benchmark::DoNotOptimize(i);
     benchmark::DoNotOptimize(u);
     benchmark::DoNotOptimize(i64);
@@ -158,7 +156,7 @@ static void SC_BENCH_NAME(AccessArrayOurs)(benchmark::State& state) {
   const auto json = SC_BENCH_MAKE_JSON();
   JsonView<SC_BENCH_TYPE> view(json);
   for (auto _ : state) {
-    auto copied = view.Get<std::vector<std::int64_t>, Required>("list"_p);
+    auto copied = view.Get<std::vector<std::int64_t>>("list"_p);
     std::int64_t sum = 0;
     for (const auto value : copied) {
       sum += value;
@@ -213,7 +211,7 @@ static void SC_BENCH_NAME(AccessObjectOurs)(benchmark::State& state) {
   JsonView view(json);
   for (auto _ : state) {
     std::int64_t sum = 0;
-    for (const auto& [key, value] : view.ViewObject<Required>("obj"_p)) {
+    for (const auto& [key, value] : view.ViewObject("obj"_p)) {
       sum += value.GetInt64();
       sum += static_cast<std::int64_t>(key.size());
     }
