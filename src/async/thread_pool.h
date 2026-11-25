@@ -2,8 +2,7 @@
 // Created by jiangyuyun3 on 2026/11/5.
 //
 
-#ifndef SCCOMMON_THREAD_POOL_H
-#define SCCOMMON_THREAD_POOL_H
+#pragma once
 #include <condition_variable>
 #include <functional>
 #include <future>
@@ -153,5 +152,3 @@ class ThreadPool {
 };
 
 }  // namespace sc::async
-
-#endif  // SCCOMMON_THREAD_POOL_H

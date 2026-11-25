@@ -2,8 +2,7 @@
 // Created by jiangyuyun3 on 2026/11/12.
 //
 
-#ifndef SCCOMMON_CMD_LOOP_H
-#define SCCOMMON_CMD_LOOP_H
+#pragma once
 #include <concepts>
 #include <format>
 #include <functional>
@@ -93,5 +92,3 @@ class CmdLoop {
 };
 
 }  // namespace sc::cmd
-
-#endif  // SCCOMMON_CMD_LOOP_H

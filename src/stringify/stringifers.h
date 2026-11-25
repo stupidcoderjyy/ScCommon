@@ -132,7 +132,10 @@ void StringifyVariant(const T& obj, S& sink) {
 template <typename T, Sink S>
   requires std::is_enum_v<T>
 void StringifyEnum(const T& obj, S& sink) {
-  sink << reflect::EnumValueToName<T>(obj);
+  std::string_view name;
+  if (reflect::EnumValueToName<T>(obj, name)) {
+    sink << name;
+  }
 }
 
 template <typename T, Sink S>

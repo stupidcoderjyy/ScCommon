@@ -2,8 +2,7 @@
 // Created by PC on 2026/11/1.
 //
 
-#ifndef SCCOMMON_BUFFERED_SCANNER_H
-#define SCCOMMON_BUFFERED_SCANNER_H
+#pragma once
 
 #include <array>
 #include <string>
@@ -206,5 +205,3 @@ auto MakeBufferedScanner(IByteSource& source) noexcept {
 }
 
 }  // namespace sc::io
-
-#endif  // SCCOMMON_BUFFERED_SCANNER_H

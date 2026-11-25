@@ -2,8 +2,7 @@
 // Created by PC on 2026/11/1.
 //
 
-#ifndef SCCOMMON_SCANNER_H
-#define SCCOMMON_SCANNER_H
+#pragma once
 #include <concepts>
 #include <span>
 #include <string_view>
@@ -33,5 +32,3 @@ concept Scanner =
     };
 
 }  // namespace sc::io
-
-#endif  // SCCOMMON_SCANNER_H

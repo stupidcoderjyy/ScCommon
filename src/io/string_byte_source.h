@@ -2,8 +2,7 @@
 // Created by PC on 2026/11/1.
 //
 
-#ifndef SCCOMMON_STRING_BYTE_SOURCE_H
-#define SCCOMMON_STRING_BYTE_SOURCE_H
+#pragma once
 #include <algorithm>
 
 namespace sc::io {
@@ -26,5 +25,3 @@ class StringByteSource {
 };
 
 }  // namespace sc::io
-
-#endif  // SCCOMMON_STRING_BYTE_SOURCE_H

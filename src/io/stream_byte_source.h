@@ -2,8 +2,7 @@
 // Created by PC on 2026/11/1.
 //
 
-#ifndef SCCOMMON_STREAM_BYTE_SOURCE_H
-#define SCCOMMON_STREAM_BYTE_SOURCE_H
+#pragma once
 
 #include <iostream>
 #include <span>
@@ -24,5 +23,3 @@ class StreamByteSource {
 };
 
 }  // namespace sc::io
-
-#endif  // SCCOMMON_STREAM_BYTE_SOURCE_H

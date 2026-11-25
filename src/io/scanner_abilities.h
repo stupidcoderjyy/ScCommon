@@ -2,8 +2,7 @@
 // Created by jiangyuyun3 on 2026/11/2.
 //
 
-#ifndef SCCOMMON_SCANNER_ABILITIES_H
-#define SCCOMMON_SCANNER_ABILITIES_H
+#pragma once
 
 #include <utility>
 
@@ -156,5 +155,3 @@ class ScannerAbilities {
 };
 
 }  // namespace sc::io
-
-#endif  // SCCOMMON_SCANNER_ABILITIES_H

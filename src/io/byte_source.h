@@ -2,8 +2,7 @@
 // Created by PC on 2026/11/1.
 //
 
-#ifndef SCCOMMON_BYTE_SOURCE_H
-#define SCCOMMON_BYTE_SOURCE_H
+#pragma once
 #include <concepts>
 #include <span>
 
@@ -19,5 +18,3 @@ struct EmptyByteSource {
 };
 
 }  // namespace sc::io
-
-#endif  // SCCOMMON_BYTE_SOURCE_H
