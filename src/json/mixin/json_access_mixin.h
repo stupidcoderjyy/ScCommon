@@ -139,10 +139,16 @@ class JsonAccessMixin {
       detail::OnTypeMismatchError<P...>(this, path);
       return;
     }
-    reflect::ForEachField(out, [&]<typename E>(auto name, E& ref) {
+    reflect::ForEachField(out, [&]<size_t I, typename E>(auto name, E& ref) {
+      if constexpr (constexpr auto kInfo = reflect::detail::FieldInfoAt<T, I>();
+                    Policies::template Contains<FieldByAlias, P...>() &&
+                    !kInfo.alias.empty()) {
+        name = kInfo.alias;
+      }
       auto* child = AccessTraits::GetChild(node, name);
       if (!child) [[unlikely]] {
-        detail::OnPathResolveError<P...>(this, path, std::format(".{}", name));
+        detail::OnPathResolveError<P...>(
+            this, path, std::format(N == 0 ? "{}" : ".{}", name));
         return;
       }
       PutType<P...>(path, child, ref);

@@ -197,7 +197,7 @@ JSON_TEST(PutTypeTest, Map) {
 }
 
 static constexpr std::string_view kJsonAggregate{R"(
-{ "a": 1, "b": 2.5, "c": "3" }
+{ "a": 1, "b": 2.5, "c": "3", "a2": 5 }
 )"};
 
 struct Aggregate {
@@ -209,10 +209,18 @@ struct Aggregate {
 JSON_TEST(PutTypeTest, Aggregate) {
   JsonOwner<J> owner(kJsonAggregate);
   JsonView view(owner);
-  auto v1 = view.Get<Aggregate>(""_p);
-  ASSERT_EQ(1, v1.a);
-  ASSERT_DOUBLE_EQ(2.5, v1.b);
-  ASSERT_EQ("3", v1.c);
+  {
+    auto [a, b, c] = view.Get<Aggregate>(""_p);
+    ASSERT_EQ(1, a);
+    ASSERT_DOUBLE_EQ(2.5, b);
+    ASSERT_EQ("3", c);
+  }
+  {
+    auto [a, b, c] = view.Get<Aggregate, FieldByAlias>(""_p);
+    ASSERT_EQ(5, a);
+    ASSERT_DOUBLE_EQ(2.5, b);
+    ASSERT_EQ("3", c);
+  }
 }
 
 enum class Enum { kA = 2 };
@@ -462,4 +470,5 @@ JSON_TEST(WriteMixin, Tuple) {
 
 }  // namespace sc::json
 
+REGISTER_ALIAS(sc::json::Aggregate, a, a2)
 REGISTER_ALIAS(sc::json::Aggregate2, a, a2)
