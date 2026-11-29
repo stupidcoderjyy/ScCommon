@@ -36,6 +36,13 @@ install(DIRECTORY
     PATTERN "*.hpp"
 )
 
+install(FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/json.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/reflect.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/stringify.hpp
+    DESTINATION include
+)
+
 add_subdirectory(thirdparty)
 add_subdirectory(src)
 add_subdirectory(benchmark)
