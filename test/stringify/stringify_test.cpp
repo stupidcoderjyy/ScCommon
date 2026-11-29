@@ -50,7 +50,7 @@ TEST(StringifyTest, Range) {
 
 TEST(StringifyTest, Tuple) {
   std::tuple v1{1, std::vector{0.5, 2.5}, "123"};
-  ASSERT_EQ(R"(tuple(1, [0.5, 2.5], "123"))", ToString(v1));
+  ASSERT_EQ(R"({1, [0.5, 2.5], "123"})", ToString(v1));
 }
 
 TEST(StringifyTest, Aggregate) {
@@ -59,32 +59,34 @@ TEST(StringifyTest, Aggregate) {
     std::vector<double> b{0.5, 2.5};
     std::string_view c{"123"};
   };
-  ASSERT_EQ(R"({a=1, b=[0.5, 2.5], c="123"})", ToString(A{}));
+  ASSERT_EQ(R"({a:1, b:[0.5, 2.5], c:"123"})", ToString(A{}));
+  ASSERT_EQ(R"({1, [0.5, 2.5], "123"})", ToString<NoFieldName>(A{}));
 }
 
 TEST(StringifyTest, Optional) {
   std::optional<std::string> v1{"aa"};
   std::optional<std::string> v2{};
-  ASSERT_EQ(R"(optional("aa"))", ToString(v1));
-  ASSERT_EQ(R"(optional())", ToString(v2));
+  ASSERT_EQ(R"("aa")", ToString(v1));
+  ASSERT_EQ(R"(nullopt)", ToString(v2));
 }
 
 TEST(StringifyTest, Variant) {
   std::variant<int, std::string> v1{"aa"};
-  ASSERT_EQ(R"(variant("aa"))", ToString(v1));
+  ASSERT_EQ(R"("aa")", ToString(v1));
   v1 = 1;
-  ASSERT_EQ(R"(variant(1))", ToString(v1));
+  ASSERT_EQ(R"(1)", ToString(v1));
 }
 
 TEST(StringifyTest, Enum) {
   enum class Enum { kTest };
   std::variant<int, std::string> v1{"aa"};
   ASSERT_EQ(R"(kTest)", ToString(Enum::kTest));
+  ASSERT_EQ(R"(0)", ToString<NoEnumName>(Enum::kTest));
 }
 
 TEST(StringifyTest, Pointer) {
   std::string v{"aa"};
-  ASSERT_EQ(R"(*("aa"))", ToString(&v));
+  ASSERT_EQ(R"("aa")", ToString(&v));
   int* v2 = nullptr;
   ASSERT_EQ(R"(nullptr)", ToString(v2));
   ASSERT_EQ(R"(nullptr)", ToString(nullptr));

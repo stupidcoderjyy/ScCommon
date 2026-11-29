@@ -10,6 +10,13 @@
 
 namespace sc::stringify {
 
+// 约束字符串的输出结构
+template <typename S>
+concept Sink = requires(S& s, std::string_view text, char ch) {
+  s << text;
+  s << ch;
+};
+
 class StreamSink {
  public:
   explicit StreamSink(std::ostream& os) : os_(os) {};
